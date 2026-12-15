@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { DoveEmblem } from '../components/BrandIcons';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ASSETS } from '../data/content';
 import { storageService } from '../services/storageService';
 import type { ScreenId, UserProfile } from '../types/app';
@@ -123,8 +124,12 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           />
         </svg>
 
+        <div className="relative z-10 flex justify-end px-4 pt-4">
+          <PWAInstallButton compact />
+        </div>
+
         {/* Top Logo Lockup */}
-        <header className="relative z-10 flex flex-col items-center text-center pt-14 md:pt-16 px-6">
+        <header className="relative z-10 flex flex-col items-center text-center pt-6 md:pt-8 px-6">
           <DoveEmblem className="w-12 h-12 drop-shadow-xs mb-1" color="#FAF8F4" />
           <div className="select-none">
             <div className="flex items-baseline justify-center gap-2">
