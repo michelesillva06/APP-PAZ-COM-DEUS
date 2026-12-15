@@ -1,17 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
   ChevronRight,
   Heart,
+  Loader2,
   Moon,
+  Pause,
+  Play,
   Search,
   Share2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { PRAYERS } from '../data/content';
+import {
+  formatAudioTime,
+  getPrayerAudioUrl,
+  VOICE_OPTIONS,
+  type VoiceId,
+} from '../services/ttsService';
 import type { FavoriteItem, PrayerCategory, PrayerItem } from '../types/app';
 
 interface PrayersScreenProps {
@@ -31,8 +38,40 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activePrayer, setActivePrayer] = useState<PrayerItem | null>(null);
+  const [selectedVoice, setSelectedVoice] = useState<VoiceId>('Kore');
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const loadedKeyRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const stopAudio = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setIsLoadingAudio(false);
+    setIsSpeaking(false);
+    setAudioCurrentTime(0);
+  };
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   const filteredPrayers = useMemo(() => {
     return PRAYERS.filter((p) => {
@@ -49,23 +88,94 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
 
   const isFav = (id: string) => favorites.some((f) => f.id === id && f.type === 'prayer');
 
-  const handleListen = (prayer: PrayerItem) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
+  const handleListen = async (prayer: PrayerItem, voiceOverride?: VoiceId) => {
+    const voice = voiceOverride ?? selectedVoice;
+    const key = `${voice}::${prayer.id}`;
+    setAudioError(null);
+
+    if (audioRef.current && loadedKeyRef.current === key && audioRef.current.src) {
+      if (!audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsSpeaking(false);
+      } else {
+        try {
+          await audioRef.current.play();
+          setIsSpeaking(true);
+        } catch {
+          setAudioError('Toque novamente para reproduzir a oração.');
+        }
+      }
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(
-      `${prayer.title}. ${prayer.verseText}. ${prayer.body.join(' ')}`
-    );
-    utterance.lang = 'pt-BR';
-    utterance.rate = 0.92;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+
+    setIsSpeaking(false);
+    setAudioCurrentTime(0);
+    setAudioDuration(0);
+    setIsLoadingAudio(true);
+
+    try {
+      const prayerScript = `${prayer.title}. ${prayer.verseText}. ${prayer.body.join(' ')}`;
+      const audioUrl = await getPrayerAudioUrl(prayerScript, voice, controller.signal);
+      if (controller.signal.aborted) return;
+
+      let audio = audioRef.current;
+      if (!audio) {
+        audio = new Audio();
+        audioRef.current = audio;
+      }
+
+      audio.onloadedmetadata = () => {
+        if (audio && Number.isFinite(audio.duration)) {
+          setAudioDuration(audio.duration);
+        }
+      };
+      audio.ontimeupdate = () => {
+        if (audio) setAudioCurrentTime(audio.currentTime);
+      };
+      audio.onended = () => {
+        setIsSpeaking(false);
+        setAudioCurrentTime(0);
+      };
+      audio.onerror = () => {
+        setIsSpeaking(false);
+        setIsLoadingAudio(false);
+        setAudioError('Não foi possível reproduzir o áudio desta oração.');
+      };
+
+      audio.src = audioUrl;
+      loadedKeyRef.current = key;
+      await audio.play();
+      setIsSpeaking(true);
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      setAudioError(
+        err instanceof Error ? err.message : 'Não foi possível carregar a voz da oração.'
+      );
+      setIsSpeaking(false);
+    } finally {
+      if (abortRef.current === controller) {
+        setIsLoadingAudio(false);
+      }
+    }
+  };
+
+  const handleVoiceChange = (voice: VoiceId) => {
+    if (voice === selectedVoice) return;
+    const wasActive = isSpeaking || isLoadingAudio;
+    stopAudio();
+    loadedKeyRef.current = null;
+    setSelectedVoice(voice);
+    if (wasActive && activePrayer) {
+      void handleListen(activePrayer, voice);
+    }
   };
 
   const handleShare = async (prayer: PrayerItem) => {
@@ -84,10 +194,10 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
   };
 
   const closeDetail = () => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsSpeaking(false);
+    stopAudio();
+    loadedKeyRef.current = null;
+    setAudioDuration(0);
+    setAudioError(null);
     setActivePrayer(null);
   };
 
@@ -165,32 +275,97 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
               ))}
             </div>
 
-            <div className="pt-4 border-t border-[#EAE4D9] flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => handleListen(activePrayer)}
-                className="flex-1 min-w-[160px] h-11 rounded-full bg-[#22402C] hover:bg-[#193020] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                <span>{isSpeaking ? 'Parar áudio' : 'Ouvir oração'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleShare(activePrayer)}
-                className="h-11 px-5 rounded-full border border-[#D8D0C3] bg-[#FAF8F4] hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                {copiedId === activePrayer.id ? (
-                  <>
-                    <Check className="w-4 h-4 text-[#22402C]" />
-                    <span>Copiada</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="w-4 h-4" />
-                    <span>Compartilhar</span>
-                  </>
-                )}
-              </button>
+            <div className="pt-4 border-t border-[#EAE4D9] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#6B655D]">Voz da narração</span>
+                <div className="inline-flex rounded-xl bg-[#EFECE4] p-1 gap-1">
+                  {VOICE_OPTIONS.map((voice) => {
+                    const selected = selectedVoice === voice.id;
+                    return (
+                      <button
+                        key={voice.id}
+                        type="button"
+                        onClick={() => handleVoiceChange(voice.id)}
+                        className={`px-3 py-1 rounded-lg text-xs transition-colors min-h-[32px] ${
+                          selected
+                            ? 'bg-white text-[#22402C] font-semibold shadow-xs'
+                            : 'text-[#6B655D] hover:text-[#2E261E] font-medium'
+                        }`}
+                      >
+                        {voice.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(isSpeaking || audioCurrentTime > 0) && audioDuration > 0 && (
+                <div className="space-y-1">
+                  <div className="h-1.5 w-full rounded-full bg-[#EFECE4] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#22402C] transition-all duration-200"
+                      style={{
+                        width: `${Math.min(100, (audioCurrentTime / audioDuration) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-[#6B655D] tabular-nums">
+                    <span>{isSpeaking ? 'Ouvindo oração' : 'Pausada'}</span>
+                    <span>
+                      {formatAudioTime(audioCurrentTime)} / {formatAudioTime(audioDuration)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {audioError && (
+                <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2 text-xs text-red-700">
+                  {audioError}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={isLoadingAudio}
+                  onClick={() => void handleListen(activePrayer)}
+                  className="flex-1 min-w-[160px] h-11 rounded-full bg-[#22402C] hover:bg-[#193020] disabled:opacity-80 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {isLoadingAudio ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Preparando voz...</span>
+                    </>
+                  ) : isSpeaking ? (
+                    <>
+                      <Pause className="w-4 h-4" />
+                      <span>Pausar áudio</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 ml-0.5" />
+                      <span>{audioCurrentTime > 0 ? 'Continuar áudio' : 'Ouvir oração'}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShare(activePrayer)}
+                  className="h-11 px-5 rounded-full border border-[#D8D0C3] bg-[#FAF8F4] hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {copiedId === activePrayer.id ? (
+                    <>
+                      <Check className="w-4 h-4 text-[#22402C]" />
+                      <span>Copiada</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-4 h-4" />
+                      <span>Compartilhar</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </article>

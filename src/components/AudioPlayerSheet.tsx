@@ -1,6 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Headphones, Pause, Play, Volume2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Headphones, Loader2, Pause, Play, Volume2, X } from 'lucide-react';
 import { AUDIO_MEDITATIONS } from '../data/content';
+import {
+  formatAudioTime,
+  getPrayerAudioUrl,
+  VOICE_OPTIONS,
+  type VoiceId,
+} from '../services/ttsService';
 import type { AudioMeditation } from '../types/app';
 
 interface AudioPlayerSheetProps {
@@ -10,52 +16,140 @@ interface AudioPlayerSheetProps {
 
 export const AudioPlayerSheet: React.FC<AudioPlayerSheetProps> = ({ open, onClose }) => {
   const [activeTrack, setActiveTrack] = useState<AudioMeditation>(AUDIO_MEDITATIONS[0]);
+  const [selectedVoice, setSelectedVoice] = useState<VoiceId>('Kore');
+  const [isLoading, setIsLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [speechSupported] = useState(
-    typeof window !== 'undefined' && 'speechSynthesis' in window
-  );
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const loadedKeyRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const stopPlayback = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setIsLoading(false);
+    setIsPlaying(false);
+    setCurrentTime(0);
+  };
 
   useEffect(() => {
-    if (!open && speechSupported) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
+    if (!open) {
+      stopPlayback();
     }
-  }, [open, speechSupported]);
+  }, [open]);
 
   useEffect(() => {
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      abortRef.current?.abort();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
       }
     };
   }, []);
 
-  const togglePlay = (track: AudioMeditation) => {
-    if (!speechSupported) {
-      setActiveTrack(track);
-      setIsPlaying((prev) => !prev);
-      return;
-    }
-
-    if (isPlaying && activeTrack.id === track.id) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
-      return;
-    }
-
-    window.speechSynthesis.cancel();
+  const startTrack = async (track: AudioMeditation, voice: VoiceId) => {
+    const key = `${voice}::${track.id}`;
+    setErrorMsg(null);
     setActiveTrack(track);
 
-    const utterance = new SpeechSynthesisUtterance(track.script);
-    utterance.lang = 'pt-BR';
-    utterance.rate = 0.9;
-    utterance.pitch = 1.0;
-    utterance.onend = () => setIsPlaying(false);
-    utterance.onerror = () => setIsPlaying(false);
+    // Resume or pause if the exact same track + voice is already loaded
+    if (audioRef.current && loadedKeyRef.current === key && audioRef.current.src) {
+      if (!audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        try {
+          await audioRef.current.play();
+          setIsPlaying(true);
+        } catch {
+          setErrorMsg('Toque novamente para reproduzir o áudio.');
+        }
+      }
+      return;
+    }
 
-    setIsPlaying(true);
-    window.speechSynthesis.speak(utterance);
+    // Cancel previous request and reset current audio
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setIsLoading(true);
+
+    try {
+      const fullText = `${track.title}. ${track.script}`;
+      const audioUrl = await getPrayerAudioUrl(fullText, voice, controller.signal);
+
+      if (controller.signal.aborted) return;
+
+      let audio = audioRef.current;
+      if (!audio) {
+        audio = new Audio();
+        audioRef.current = audio;
+      }
+
+      audio.onloadedmetadata = () => {
+        if (audio && Number.isFinite(audio.duration)) {
+          setDuration(audio.duration);
+        }
+      };
+      audio.ontimeupdate = () => {
+        if (audio) setCurrentTime(audio.currentTime);
+      };
+      audio.onended = () => {
+        setIsPlaying(false);
+        setCurrentTime(0);
+      };
+      audio.onerror = () => {
+        setIsPlaying(false);
+        setIsLoading(false);
+        setErrorMsg('Não foi possível reproduzir este áudio.');
+      };
+
+      audio.src = audioUrl;
+      loadedKeyRef.current = key;
+      await audio.play();
+      setIsPlaying(true);
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Não foi possível carregar a narração agora.'
+      );
+      setIsPlaying(false);
+    } finally {
+      if (abortRef.current === controller) {
+        setIsLoading(false);
+      }
+    }
   };
+
+  const handleVoiceChange = (voice: VoiceId) => {
+    if (voice === selectedVoice) return;
+    const wasActive = isPlaying || isLoading;
+    stopPlayback();
+    loadedKeyRef.current = null;
+    setSelectedVoice(voice);
+    if (wasActive) {
+      void startTrack(activeTrack, voice);
+    }
+  };
+
+  const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   if (!open) return null;
 
@@ -72,7 +166,7 @@ export const AudioPlayerSheet: React.FC<AudioPlayerSheetProps> = ({ open, onClos
               <h2 className="font-serif text-2xl font-semibold text-[#2E261E] leading-tight">
                 Áudios de Oração
               </h2>
-              <p className="text-xs text-[#6B655D]">Meditações guiadas para acalmar a alma</p>
+              <p className="text-xs text-[#6B655D]">Meditações guiadas com voz natural</p>
             </div>
           </div>
           <button
@@ -83,6 +177,33 @@ export const AudioPlayerSheet: React.FC<AudioPlayerSheetProps> = ({ open, onClos
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Voice Selector */}
+        <div className="mb-4">
+          <p className="text-xs font-medium text-[#6B655D] mb-1.5">Voz da narração</p>
+          <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[#EFECE4] p-1">
+            {VOICE_OPTIONS.map((voice) => {
+              const selected = selectedVoice === voice.id;
+              return (
+                <button
+                  key={voice.id}
+                  type="button"
+                  onClick={() => handleVoiceChange(voice.id)}
+                  className={`min-h-[40px] rounded-xl px-2 py-1.5 text-center transition-all ${
+                    selected
+                      ? 'bg-white text-[#22402C] shadow-xs font-semibold'
+                      : 'text-[#6B655D] hover:text-[#2E261E] font-medium'
+                  }`}
+                >
+                  <span className="block text-xs leading-tight">{voice.label}</span>
+                  <span className="block text-[10px] opacity-75 leading-tight mt-0.5">
+                    {voice.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Now Playing Card */}
@@ -99,28 +220,70 @@ export const AudioPlayerSheet: React.FC<AudioPlayerSheetProps> = ({ open, onClos
             </div>
             <button
               type="button"
-              onClick={() => togglePlay(activeTrack)}
-              aria-label={isPlaying ? 'Pausar meditação' : 'Ouvir meditação'}
-              className="w-12 h-12 rounded-full bg-white text-[#22402C] flex items-center justify-center shrink-0 hover:bg-[#F4EFE4] transition-colors shadow-md"
+              disabled={isLoading}
+              onClick={() => void startTrack(activeTrack, selectedVoice)}
+              aria-label={
+                isLoading
+                  ? 'Gerando narração'
+                  : isPlaying
+                    ? 'Pausar meditação'
+                    : 'Ouvir meditação'
+              }
+              className="w-12 h-12 rounded-full bg-white text-[#22402C] flex items-center justify-center shrink-0 hover:bg-[#F4EFE4] disabled:opacity-90 transition-colors shadow-md"
             >
-              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+              {isLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="w-5 h-5" />
+              ) : (
+                <Play className="w-5 h-5 ml-0.5" />
+              )}
             </button>
           </div>
-          <div className="mt-3 flex items-center gap-2 text-xs text-white/80">
-            <Volume2 className="w-3.5 h-3.5" />
-            <span>{isPlaying ? 'Reproduzindo narração acolhedora em português...' : 'Toque para ouvir em voz guiada'}</span>
+
+          <div className="mt-3.5 space-y-1.5">
+            <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#D6AF66] transition-all duration-200"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-white/80">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {isLoading
+                    ? 'Preparando voz natural...'
+                    : isPlaying
+                      ? 'Reproduzindo narração acolhedora...'
+                      : 'Toque para ouvir em voz natural'}
+                </span>
+              </span>
+              {duration > 0 && (
+                <span className="tabular-nums shrink-0 text-[11px] text-white/75">
+                  {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
+                </span>
+              )}
+            </div>
           </div>
         </div>
+
+        {errorMsg && (
+          <div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+            {errorMsg}
+          </div>
+        )}
 
         <div className="space-y-2.5">
           {AUDIO_MEDITATIONS.map((track) => {
             const current = activeTrack.id === track.id;
             const playingThis = current && isPlaying;
+            const loadingThis = current && isLoading;
             return (
               <button
                 key={track.id}
                 type="button"
-                onClick={() => togglePlay(track)}
+                onClick={() => void startTrack(track, selectedVoice)}
                 className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-left transition-colors min-h-[60px] ${
                   current
                     ? 'bg-white border-[#22402C]/40 shadow-xs'
@@ -130,10 +293,18 @@ export const AudioPlayerSheet: React.FC<AudioPlayerSheetProps> = ({ open, onClos
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                      playingThis ? 'bg-[#22402C] text-white' : 'bg-[#F4EFE4] text-[#22402C]'
+                      playingThis || loadingThis
+                        ? 'bg-[#22402C] text-white'
+                        : 'bg-[#F4EFE4] text-[#22402C]'
                     }`}
                   >
-                    {playingThis ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                    {loadingThis ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : playingThis ? (
+                      <Pause className="w-4 h-4" />
+                    ) : (
+                      <Play className="w-4 h-4 ml-0.5" />
+                    )}
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[#2E261E] truncate">{track.title}</p>
