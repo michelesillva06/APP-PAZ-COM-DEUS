@@ -1,0 +1,423 @@
+import React, { useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { DoveEmblem } from '../components/BrandIcons';
+import { ASSETS } from '../data/content';
+import { storageService } from '../services/storageService';
+import type { ScreenId, UserProfile } from '../types/app';
+
+interface AuthScreensProps {
+  mode: 'splash' | 'login' | 'register';
+  onNavigate: (screen: ScreenId) => void;
+  onAuthenticated: (user: UserProfile) => void;
+}
+
+const SPIRITUAL_GOALS = [
+  'Fortalecer minha fé e oração',
+  'Encontrar paz para a ansiedade',
+  'Estudar a Bíblia diariamente',
+  'Orar pela minha família',
+];
+
+export const AuthScreens: React.FC<AuthScreensProps> = ({
+  mode,
+  onNavigate,
+  onAuthenticated,
+}) => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('maria@pazcomdeus.app');
+  const [password, setPassword] = useState('pazcomdeus123');
+  const [goal, setGoal] = useState(SPIRITUAL_GOALS[0]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!email.trim() || !password.trim()) {
+      setError('Preencha seu e-mail e senha para entrar.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const user = await storageService.signIn(email, password);
+      onAuthenticated(user);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const user = await storageService.signInDemo();
+      onAuthenticated(user);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!name.trim() || !email.trim() || password.length < 6) {
+      setError('Informe seu nome, um e-mail válido e uma senha com pelo menos 6 caracteres.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const user = await storageService.register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        spiritualGoal: goal,
+      });
+      onAuthenticated(user);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Não foi possível concluir o cadastro.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (mode === 'splash') {
+    return (
+      <div className="min-h-screen w-full relative flex flex-col justify-between overflow-hidden bg-[#22402C]">
+        {/* Full-bleed atmospheric sunrise cross photograph */}
+        <img
+          src={ASSETS.splashBg}
+          alt="Cruz no alto da montanha ao nascer do sol"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+        {/* Soft warm top mist matching reference */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[54%] bg-gradient-to-b from-[#F5EFE4]/92 via-[#F5EFE4]/58 to-transparent"
+        />
+        {/* Subtle bottom warm shadow for readability */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#193020]/95 via-[#1F3A28]/70 to-transparent"
+        />
+
+        {/* Layered organic forest green wave shapes at bottom */}
+        <svg
+          viewBox="0 0 430 190"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="absolute bottom-0 inset-x-0 w-full h-44 pointer-events-none opacity-85"
+        >
+          <path
+            d="M0 78 C115 24, 240 128, 430 46 L430 190 L0 190 Z"
+            fill="#3C5B42"
+            fillOpacity="0.52"
+          />
+          <path
+            d="M0 105 C140 156, 290 46, 430 102 L430 190 L0 190 Z"
+            fill="#22402C"
+            fillOpacity="0.88"
+          />
+        </svg>
+
+        {/* Top Logo Lockup */}
+        <header className="relative z-10 flex flex-col items-center text-center pt-14 md:pt-16 px-6">
+          <DoveEmblem className="w-12 h-12 drop-shadow-xs mb-1" color="#FAF8F4" />
+          <div className="select-none">
+            <div className="flex items-baseline justify-center gap-2">
+              <span className="font-serif italic font-semibold text-6xl sm:text-7xl text-[#4A2E1B] tracking-tight leading-none">
+                Paz
+              </span>
+              <span className="font-serif italic font-medium text-4xl sm:text-5xl text-[#5A3A24] leading-none">
+                com
+              </span>
+            </div>
+            <div className="font-serif italic font-semibold text-6xl sm:text-7xl text-[#4A2E1B] tracking-tight leading-[0.88] mt-0.5">
+              Deus
+            </div>
+          </div>
+          <p className="mt-5 text-base sm:text-lg font-medium text-[#2E261E] max-w-[250px] leading-snug">
+            Fé, oração e esperança todos os dias.
+          </p>
+        </header>
+
+        {/* Bottom CTA & Scripture */}
+        <main className="relative z-10 w-full max-w-sm mx-auto px-6 pb-9 pt-6 flex flex-col items-center">
+          <div className="w-full space-y-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('login')}
+              className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] active:scale-[0.99] text-white font-medium text-[15px] shadow-lg shadow-black/25 transition-all flex items-center justify-center"
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('register')}
+              className="w-full h-12 rounded-full border border-white/75 bg-[#1B3323]/45 hover:bg-[#1B3323]/70 active:scale-[0.99] text-white font-medium text-[15px] backdrop-blur-xs transition-all flex items-center justify-center"
+            >
+              Criar minha conta
+            </button>
+          </div>
+
+          <p className="mt-6 text-center text-xs sm:text-[13px] text-white/90 leading-relaxed max-w-[290px] font-serif italic">
+            “Entrega o teu caminho ao Senhor, confia nEle, e o mais Ele fará.”
+            <span className="block not-italic font-sans text-[11px] text-white/80 mt-0.5">
+              (Salmos 37:5)
+            </span>
+          </p>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen w-full bg-[#F7F4EE] grid grid-cols-1 lg:grid-cols-2">
+      {/* Visual Side Panel (Desktop) / Compact Header Banner (Mobile) */}
+      <div className="relative h-52 lg:h-auto lg:min-h-screen overflow-hidden bg-[#22402C]">
+        <img
+          src={ASSETS.splashBg}
+          alt="Cruz nas montanhas ao amanhecer"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#193020]/90 via-[#193020]/45 to-[#F5EFE4]/40"
+        />
+        <button
+          type="button"
+          onClick={() => onNavigate('splash')}
+          aria-label="Voltar à tela inicial"
+          className="absolute top-4 left-4 z-10 w-11 h-11 rounded-full bg-white/85 backdrop-blur-xs text-[#2E261E] flex items-center justify-center shadow-sm hover:bg-white transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+
+        <div className="absolute bottom-5 left-6 right-6 lg:bottom-12 lg:left-12 lg:right-12 text-white">
+          <div className="flex items-center gap-2 mb-2">
+            <DoveEmblem className="w-8 h-8" color="#FAF8F4" />
+            <span className="font-serif italic text-3xl lg:text-4xl font-semibold">
+              Paz com Deus
+            </span>
+          </div>
+          <p className="text-sm lg:text-base text-white/90 max-w-md leading-relaxed">
+            “Porque eu bem sei os planos que tenho para vós, diz o Senhor, planos de paz e não de mal.”
+            <span className="block text-xs text-white/75 mt-1">Jeremias 29:11</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Form Panel */}
+      <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:px-16">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-[#EAE4D9] p-6 sm:p-8 shadow-[0_4px_24px_rgba(34,64,44,0.06)]">
+          {mode === 'login' ? (
+            <>
+              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+                Bem-vindo de volta
+              </h1>
+              <p className="text-sm text-[#6B655D] mt-1">
+                Entre para continuar sua jornada diária de fé e oração.
+              </p>
+
+              <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="login-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    E-mail
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="login-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="seu@email.com"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="login-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Senha
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D] hover:text-[#2E261E]"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                >
+                  {loading ? 'Entrando...' : 'Entrar'}
+                </button>
+              </form>
+
+              <div className="mt-4">
+                <button
+                  type="button"
+                  onClick={handleDemoLogin}
+                  className="w-full h-11 rounded-full border border-[#22402C]/25 bg-[#F4EFE4]/70 hover:bg-[#F4EFE4] text-[#22402C] font-medium text-sm transition-colors"
+                >
+                  Entrar rápido como Maria
+                </button>
+              </div>
+
+              <p className="mt-6 text-center text-sm text-[#6B655D]">
+                Ainda não tem conta?{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('register')}
+                  className="font-semibold text-[#22402C] hover:underline"
+                >
+                  Criar minha conta
+                </button>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+                Criar minha conta
+              </h1>
+              <p className="text-sm text-[#6B655D] mt-1">
+                Comece hoje sua caminhada com devocionais, orações e estudos bíblicos.
+              </p>
+
+              <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="reg-name" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Como gostaria de ser chamado(a)?
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reg-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Ex.: Maria Clara"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="reg-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    E-mail
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reg-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="seu@email.com"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="reg-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Senha (mínimo 6 caracteres)
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reg-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Crie uma senha segura"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="reg-goal" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Objetivo espiritual principal
+                  </label>
+                  <select
+                    id="reg-goal"
+                    value={goal}
+                    onChange={(e) => setGoal(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  >
+                    {SPIRITUAL_GOALS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {error && (
+                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                >
+                  {loading ? 'Criando conta...' : 'Criar minha conta'}
+                </button>
+              </form>
+
+              <p className="mt-6 text-center text-sm text-[#6B655D]">
+                Já tem uma conta?{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('login')}
+                  className="font-semibold text-[#22402C] hover:underline"
+                >
+                  Entrar
+                </button>
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
