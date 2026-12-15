@@ -64,7 +64,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#FAF8F4] border border-[#EAE4D9] p-6 shadow-xl text-left">
             <h3 className="font-serif text-2xl font-semibold text-[#2E261E]">
-              Instalar Paz com Deus
+              Instalar Encontrando a Paz com Deus
             </h3>
 
             {isInIframe ? (

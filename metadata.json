@@ -1,5 +1,5 @@
 {
-  "name": "Paz com Deus",
+  "name": "Encontrando a Paz com Deus",
   "description": "Fé, oração e esperança todos os dias. Devocionais diários, biblioteca de orações, Bíblia, jornada espiritual de 21 dias e assistente cristão com IA.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

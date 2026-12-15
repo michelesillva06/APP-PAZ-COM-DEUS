@@ -2,7 +2,6 @@ import type {
   AudioMeditation,
   BibleChapter,
   BibleStudy,
-  ChatMessage,
   DailyDevotional,
   FavoriteItem,
   JournalEntry,
@@ -374,63 +373,7 @@ export const JOURNEY_21_DAYS: JourneyDay[] = [
   { day: 21, title: 'Vida em Paz', theme: 'Celebrar um novo hábito espiritual', verseRef: 'Números 6:24-26', verseText: '“O Senhor te abençoe e te guarde; o Senhor faça resplandecer o seu rosto sobre ti e te dê a paz.”', practice: 'Escreva uma carta de gratidão a Deus no Diário encerrando os 21 dias.', prayer: 'Obrigado por cada passo até aqui. Sigo contigo em paz todos os dias. Amém!' },
 ];
 
-export const INITIAL_FAVORITES: FavoriteItem[] = [
-  {
-    id: 'prayer-manha',
-    type: 'prayer',
-    title: 'Oração da Manhã',
-    subtitle: 'Comece o dia com Deus',
-    savedAt: 'Hoje',
-  },
-  {
-    id: 'verse-lucas-1-37',
-    type: 'verse',
-    title: 'Lucas 1:37',
-    subtitle: 'Porque para Deus nada é impossível.',
-    savedAt: 'Hoje',
-  },
-  {
-    id: 'study-amor-de-deus',
-    type: 'study',
-    title: 'O Amor de Deus',
-    subtitle: 'Um amor que transforma',
-    savedAt: 'Ontem',
-  },
-];
+export const INITIAL_FAVORITES: FavoriteItem[] = [];
 
-export const INITIAL_JOURNAL: JournalEntry[] = [
-  {
-    id: 'journal-1',
-    title: 'Gratidão pela semana que começa',
-    content:
-      'Hoje acordei sentindo o coração mais tranquilo após meditar em 1 Pedro 5:7. Entreguei minhas preocupações com o trabalho e senti paz para seguir um passo de cada vez.',
-    mood: 'Gratidão',
-    verseRef: '1 Pedro 5:7',
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-  },
-  {
-    id: 'journal-2',
-    title: 'Oração pela minha família',
-    content:
-      'Pedi a Deus proteção, saúde e diálogo sereno em nossa casa. Quero cultivar o hábito de orar antes de dormir todos os dias desta jornada de 21 dias.',
-    mood: 'Paz',
-    verseRef: 'Salmos 4:8',
-    createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-  },
-];
+export const INITIAL_JOURNAL: JournalEntry[] = [];
 
-export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
-  {
-    id: 'msg-welcome-1',
-    role: 'user',
-    text: 'Estou com medo do futuro...',
-    timestamp: '09:40',
-  },
-  {
-    id: 'msg-welcome-2',
-    role: 'assistant',
-    text: 'Deus entende seus medos e está com você. Lembre-se das palavras de Isaías 41:10:\n\n“Não temas, porque eu sou contigo; não te assombres, porque eu sou o teu Deus; eu te fortaleço, e te ajudo...”\n\nVocê pode orar comigo?',
-    timestamp: '09:41',
-    showPrayerAction: true,
-  },
-];

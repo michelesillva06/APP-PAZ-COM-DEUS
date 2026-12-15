@@ -8,11 +8,16 @@ import {
   LogOut,
   NotebookPen,
   Plus,
+  Share2,
+  Sparkles,
   Sun,
   Trash2,
+  X,
 } from 'lucide-react';
 import { PrayingHandsIcon } from '../components/BrandIcons';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { UserAvatar } from '../components/UserAvatar';
+import { ASSETS } from '../data/content';
 import { storageService } from '../services/storageService';
 import type {
   FavoriteItem,
@@ -21,28 +26,33 @@ import type {
   ScreenId,
   UserProfile,
 } from '../types/app';
+import type { SharePayload } from '../utils/shareCardGenerator';
 
 /* ---------------- FAVORITOS ---------------- */
 interface FavoritesScreenProps {
   favorites: FavoriteItem[];
   onRemoveFavorite: (id: string, type: FavoriteType) => void;
+  onShare: (payload: SharePayload) => void;
   onNavigate: (screen: ScreenId) => void;
 }
 
 const FAV_FILTERS: Array<{ id: 'all' | FavoriteType; label: string }> = [
   { id: 'all', label: 'Tudo' },
-  { id: 'prayer', label: 'Orações' },
-  { id: 'study', label: 'Estudos' },
-  { id: 'verse', label: 'Versículos' },
+  { id: 'message', label: 'Mensagens' },
   { id: 'devotional', label: 'Devocionais' },
+  { id: 'prayer', label: 'Orações' },
+  { id: 'verse', label: 'Versículos' },
+  { id: 'study', label: 'Estudos' },
 ];
 
 export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
   favorites,
   onRemoveFavorite,
+  onShare,
   onNavigate,
 }) => {
   const [filter, setFilter] = useState<'all' | FavoriteType>('all');
+  const [selectedFav, setSelectedFav] = useState<FavoriteItem | null>(null);
 
   const filtered = useMemo(() => {
     if (filter === 'all') return favorites;
@@ -58,12 +68,15 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
         return <BookOpen className="w-5 h-5" />;
       case 'devotional':
         return <Sun className="w-5 h-5" />;
+      case 'message':
+        return <Sparkles className="w-5 h-5" />;
     }
   };
 
   const targetScreen = (type: FavoriteType): ScreenId => {
     if (type === 'prayer') return 'prayers';
     if (type === 'devotional') return 'devotional';
+    if (type === 'message') return 'home';
     return 'bible';
   };
 
@@ -71,7 +84,19 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
     if (type === 'prayer') return 'Oração';
     if (type === 'study') return 'Estudo Bíblico';
     if (type === 'verse') return 'Versículo';
+    if (type === 'message') return 'Mensagem do Dia';
     return 'Devocional';
+  };
+
+  const shareFavoriteItem = (item: FavoriteItem) => {
+    onShare({
+      kicker: `${labelForType(item.type)} · Favorito`,
+      title: item.title,
+      verseText: item.type === 'verse' ? item.subtitle : undefined,
+      verseRef: item.verseRef,
+      bodyText: item.fullText || item.subtitle,
+      imageUrl: item.imageUrl || ASSETS.dailyBible,
+    });
   };
 
   return (
@@ -113,7 +138,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
           <Heart className="w-8 h-8 text-[#8C857B] mx-auto mb-2" />
           <p className="font-serif text-xl text-[#2E261E]">Nenhum favorito salvo ainda</p>
           <p className="text-sm text-[#6B655D] mt-1 max-w-sm mx-auto">
-            Toque no coração em qualquer oração, versículo, estudo ou devocional para guardar aqui.
+            Nada é salvo automaticamente. Toque no coração em qualquer reflexão, oração ou versículo quando quiser guardar aqui.
           </p>
         </div>
       ) : (
@@ -121,11 +146,17 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
           {filtered.map((item) => (
             <div
               key={`${item.type}-${item.id}`}
-              className="rounded-2xl bg-white border border-[#EAE4D9] p-3.5 shadow-[0_2px_10px_rgba(30,45,36,0.04)] flex items-center justify-between gap-3"
+              className="rounded-2xl bg-white border border-[#EAE4D9] p-3.5 shadow-[0_2px_10px_rgba(30,45,36,0.04)] flex items-center justify-between gap-2"
             >
               <button
                 type="button"
-                onClick={() => onNavigate(targetScreen(item.type))}
+                onClick={() => {
+                  if (item.fullText) {
+                    setSelectedFav(item);
+                  } else {
+                    onNavigate(targetScreen(item.type));
+                  }
+                }}
                 className="flex items-center gap-3 min-w-0 flex-1 text-left"
               >
                 <div className="w-11 h-11 rounded-xl bg-[#F4EFE4] text-[#22402C] flex items-center justify-center shrink-0">
@@ -143,6 +174,14 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => shareFavoriteItem(item)}
+                aria-label={`Compartilhar ${item.title}`}
+                className="w-10 h-10 rounded-full flex items-center justify-center text-[#6B655D] hover:text-[#22402C] hover:bg-[#F4EFE4] shrink-0 transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => onRemoveFavorite(item.id, item.type)}
                 aria-label={`Remover ${item.title} dos favoritos`}
                 className="w-10 h-10 rounded-full flex items-center justify-center text-[#22402C] hover:bg-[#F4EFE4] shrink-0 transition-colors"
@@ -151,6 +190,61 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
               </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {selectedFav && (
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-t-3xl md:rounded-3xl bg-[#FAF8F4] border border-[#EAE4D9] p-6 shadow-2xl max-h-[86vh] overflow-y-auto">
+            <div className="w-10 h-1.5 bg-[#D8D0C3] rounded-full mx-auto mb-4 md:hidden" />
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <p className="text-xs font-semibold text-[#22402C]">
+                  {labelForType(selectedFav.type)} · {selectedFav.savedAt}
+                </p>
+                <h2 className="font-serif text-2xl font-semibold text-[#2E261E] mt-0.5">
+                  {selectedFav.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFav(null)}
+                aria-label="Fechar leitura do favorito"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-[#6B655D] hover:bg-[#EFECE4]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-[#EAE4D9] p-4 sm:p-5 text-sm text-[#2E261E] leading-relaxed whitespace-pre-line">
+              {selectedFav.fullText}
+            </div>
+
+            <div className="mt-4 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const item = selectedFav;
+                  setSelectedFav(null);
+                  shareFavoriteItem(item);
+                }}
+                className="flex-1 h-11 rounded-full bg-[#22402C] hover:bg-[#193020] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Compartilhar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onRemoveFavorite(selectedFav.id, selectedFav.type);
+                  setSelectedFav(null);
+                }}
+                className="h-11 px-5 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#FDF2F2] text-[#9E352B] text-sm font-medium transition-colors"
+              >
+                Remover
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -415,12 +509,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       {/* User Hero Card */}
       <section className="rounded-3xl bg-white border border-[#EAE4D9] p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-        <img
-          src={user.avatarUrl}
-          alt={user.name}
-          referrerPolicy="no-referrer"
-          className="w-20 h-20 rounded-full object-cover border-2 border-[#EAE4D9] shrink-0"
-        />
+        <div className="rounded-full border-2 border-[#EAE4D9] shrink-0 overflow-hidden">
+          <UserAvatar
+            name={user.name}
+            avatarUrl={user.avatarUrl}
+            sizeClass="w-20 h-20"
+            textClass="text-3xl"
+          />
+        </div>
         <div className="min-w-0 flex-1">
           <h2 className="font-serif text-2xl font-semibold text-[#2E261E] truncate">
             {user.name}
@@ -519,8 +615,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <Database className="w-4 h-4 text-[#22402C] shrink-0 mt-0.5" />
           <p>
             {cloudReady
-              ? 'Sincronização em nuvem Supabase conectada para sua conta.'
-              : 'Armazenamento local ativo neste dispositivo. Estrutura pronta para conectar ao Supabase quando configurado.'}
+              ? 'Sincronização em nuvem Supabase ativa para sua conta: seu perfil, favoritos, histórico de leitura, jornada e diário ficam salvos em qualquer dispositivo.'
+              : 'Modo de visualização local ativo. Conecte VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para sincronizar seus dados em outros dispositivos.'}
           </p>
         </div>
       </section>

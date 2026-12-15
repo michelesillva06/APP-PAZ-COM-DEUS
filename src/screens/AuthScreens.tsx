@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { DoveEmblem } from '../components/BrandIcons';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ASSETS } from '../data/content';
 import { storageService } from '../services/storageService';
-import type { ScreenId, UserProfile } from '../types/app';
+import type { ScreenId, UserAccessStatus, UserProfile } from '../types/app';
+
+export type AuthViewMode = 'splash' | 'login' | 'register' | 'reset-password';
 
 interface AuthScreensProps {
-  mode: 'splash' | 'login' | 'register';
+  mode: AuthViewMode;
   onNavigate: (screen: ScreenId) => void;
-  onAuthenticated: (user: UserProfile) => void;
+  onAuthenticated: (user: UserProfile, access: UserAccessStatus) => void;
+  onPasswordUpdated?: () => void;
 }
 
 const SPIRITUAL_GOALS = [
@@ -23,26 +26,39 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
   mode,
   onNavigate,
   onAuthenticated,
+  onPasswordUpdated,
 }) => {
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('maria@pazcomdeus.app');
-  const [password, setPassword] = useState('pazcomdeus123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [goal, setGoal] = useState(SPIRITUAL_GOALS[0]);
+  const [keepSignedIn, setKeepSignedIn] = useState(() => storageService.getKeepSignedIn());
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [signupConfirmationEmail, setSignupConfirmationEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const resetFeedback = () => {
+    setError(null);
+    setSuccessMsg(null);
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    if (!email.trim() || !password.trim()) {
+    resetFeedback();
+    if (!email.trim() || !password) {
       setError('Preencha seu e-mail e senha para entrar.');
       return;
     }
     setLoading(true);
     try {
-      const user = await storageService.signIn(email, password);
-      onAuthenticated(user);
+      const { user, access } = await storageService.signIn(email, password, keepSignedIn);
+      onAuthenticated(user, access);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
     } finally {
@@ -50,35 +66,86 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
     }
   };
 
-  const handleDemoLogin = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const user = await storageService.signInDemo();
-      onAuthenticated(user);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    if (!name.trim() || !email.trim() || password.length < 6) {
-      setError('Informe seu nome, um e-mail válido e uma senha com pelo menos 6 caracteres.');
+    resetFeedback();
+    if (!name.trim() || !email.trim()) {
+      setError('Informe seu nome e um e-mail válido.');
       return;
     }
+    if (password.length < 6) {
+      setError('Crie uma senha com pelo menos 6 caracteres.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas digitadas não coincidem.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const user = await storageService.register({
+      const result = await storageService.register({
         name: name.trim(),
         email: email.trim(),
         password,
         spiritualGoal: goal,
       });
-      onAuthenticated(user);
+
+      if (result.needsEmailConfirmation || !result.user) {
+        setSignupConfirmationEmail(email.trim());
+        setPassword('');
+        setConfirmPassword('');
+        return;
+      }
+
+      onAuthenticated(result.user, result.access);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Não foi possível concluir o cadastro.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+    if (!email.trim()) {
+      setError('Informe o e-mail da sua conta.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await storageService.sendPasswordReset(email.trim());
+      setResetEmailSent(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar o e-mail.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdatePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+    if (password.length < 6) {
+      setError('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas digitadas não coincidem.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await storageService.updatePassword(password);
+      setSuccessMsg('Senha atualizada com sucesso!');
+      setPassword('');
+      setConfirmPassword('');
+      window.setTimeout(() => {
+        onPasswordUpdated?.();
+      }, 1000);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar sua senha.');
     } finally {
       setLoading(false);
     }
@@ -94,18 +161,15 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        {/* Subtle top warm light only where typography sits */}
         <div
           aria-hidden="true"
           className="absolute inset-x-0 top-0 h-[36%] bg-gradient-to-b from-[#F4EDE0]/55 via-[#F4EDE0]/20 to-transparent"
         />
-        {/* Bottom forest shadow for crisp white text and buttons */}
         <div
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-[40%] bg-gradient-to-t from-[#193221]/88 via-[#203D29]/45 to-transparent"
         />
 
-        {/* Layered organic forest green wave shapes at bottom */}
         <svg
           viewBox="0 0 430 190"
           preserveAspectRatio="none"
@@ -128,7 +192,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           <PWAInstallButton compact />
         </div>
 
-        {/* Top Logo Lockup matching reference mockup */}
+        {/* Top Logo Lockup */}
         <header className="relative z-10 flex flex-col items-center text-center pt-12 sm:pt-14 px-6">
           <div className="pl-16 mb-0.5">
             <DoveEmblem className="w-12 h-12 drop-shadow-xs" color="#FFFFFF" />
@@ -157,14 +221,22 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           <div className="w-full space-y-3">
             <button
               type="button"
-              onClick={() => onNavigate('login')}
+              onClick={() => {
+                setForgotMode(false);
+                resetFeedback();
+                onNavigate('login');
+              }}
               className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] border border-[#456D52]/70 active:scale-[0.99] text-white font-medium text-[15px] shadow-lg shadow-black/25 transition-all flex items-center justify-center"
             >
               Entrar
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('register')}
+              onClick={() => {
+                setSignupConfirmationEmail(null);
+                resetFeedback();
+                onNavigate('register');
+              }}
               className="w-full h-12 rounded-full border border-white/80 bg-[#1B3323]/45 hover:bg-[#1B3323]/70 active:scale-[0.99] text-white font-medium text-[15px] backdrop-blur-xs transition-all flex items-center justify-center"
             >
               Criar minha conta
@@ -197,14 +269,24 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-t from-[#193020]/90 via-[#193020]/45 to-[#F5EFE4]/40"
         />
-        <button
-          type="button"
-          onClick={() => onNavigate('splash')}
-          aria-label="Voltar à tela inicial"
-          className="absolute top-4 left-4 z-10 w-11 h-11 rounded-full bg-white/85 backdrop-blur-xs text-[#2E261E] flex items-center justify-center shadow-sm hover:bg-white transition-colors"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
+        {mode !== 'reset-password' && (
+          <button
+            type="button"
+            onClick={() => {
+              if (forgotMode) {
+                setForgotMode(false);
+                setResetEmailSent(false);
+                resetFeedback();
+              } else {
+                onNavigate('splash');
+              }
+            }}
+            aria-label="Voltar"
+            className="absolute top-4 left-4 z-10 w-11 h-11 rounded-full bg-white/85 backdrop-blur-xs text-[#2E261E] flex items-center justify-center shadow-sm hover:bg-white transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+        )}
 
         <div className="absolute bottom-5 left-6 right-6 lg:bottom-12 lg:left-12 lg:right-12 text-white">
           <div className="flex items-center gap-2 mb-2">
@@ -223,7 +305,166 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
       {/* Form Panel */}
       <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:px-16">
         <div className="w-full max-w-md bg-white rounded-3xl border border-[#EAE4D9] p-6 sm:p-8 shadow-[0_4px_24px_rgba(34,64,44,0.06)]">
-          {mode === 'login' ? (
+          {mode === 'reset-password' ? (
+            <>
+              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+                Criar nova senha
+              </h1>
+              <p className="text-sm text-[#6B655D] mt-1">
+                Defina uma nova senha segura para acessar sua conta Paz com Deus.
+              </p>
+
+              <form onSubmit={handleUpdatePasswordSubmit} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="reset-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Nova senha
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reset-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="reset-confirm" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Confirmar nova senha
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reset-confirm"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repita a nova senha"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      aria-label={showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
+                    {error}
+                  </p>
+                )}
+
+                {successMsg && (
+                  <p className="text-xs text-[#22402C] bg-[#E8F0E8] border border-[#C6DAC7] rounded-xl px-3 py-2">
+                    {successMsg}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                >
+                  {loading ? 'Salvando...' : 'Salvar nova senha'}
+                </button>
+              </form>
+            </>
+          ) : mode === 'login' && forgotMode ? (
+            <>
+              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+                Recuperar senha
+              </h1>
+              <p className="text-sm text-[#6B655D] mt-1">
+                Informe seu e-mail cadastrado para receber o link de redefinição.
+              </p>
+
+              {resetEmailSent ? (
+                <div className="mt-6 space-y-4">
+                  <div className="rounded-2xl bg-[#E8F0E8] border border-[#C6DAC7] p-4 flex items-start gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-[#22402C] shrink-0 mt-0.5" />
+                    <div className="text-sm text-[#22402C]">
+                      <p className="font-semibold">E-mail de recuperação enviado!</p>
+                      <p className="text-xs mt-1 leading-relaxed">
+                        Verifique a caixa de entrada de <strong>{email}</strong> e siga o link para criar uma nova senha.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(false);
+                      setResetEmailSent(false);
+                      resetFeedback();
+                    }}
+                    className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors"
+                  >
+                    Voltar para o login
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleForgotSubmit} className="mt-6 space-y-4">
+                  <div>
+                    <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                      E-mail
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="forgot-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="seu@email.com"
+                        className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                      />
+                    </div>
+                  </div>
+
+                  {error && (
+                    <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                  >
+                    {loading ? 'Enviando...' : 'Enviar link de recuperação'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(false);
+                      resetFeedback();
+                    }}
+                    className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium transition-colors"
+                  >
+                    Voltar para o login
+                  </button>
+                </form>
+              )}
+            </>
+          ) : mode === 'login' ? (
             <>
               <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
                 Bem-vindo de volta
@@ -242,6 +483,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                     <input
                       id="login-email"
                       type="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="seu@email.com"
@@ -259,6 +501,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                     <input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
@@ -273,6 +516,29 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label className="inline-flex items-center gap-2 text-[#2E261E] cursor-pointer select-none min-h-[36px]">
+                    <input
+                      type="checkbox"
+                      checked={keepSignedIn}
+                      onChange={(e) => setKeepSignedIn(e.target.checked)}
+                      className="w-4 h-4 rounded border-[#C8C0B2] text-[#22402C] accent-[#22402C]"
+                    />
+                    <span>Manter conectado</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setResetEmailSent(false);
+                      resetFeedback();
+                    }}
+                    className="font-medium text-[#22402C] hover:underline py-1.5"
+                  >
+                    Esqueci minha senha
+                  </button>
                 </div>
 
                 {error && (
@@ -290,27 +556,47 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 </button>
               </form>
 
-              <div className="mt-4">
-                <button
-                  type="button"
-                  onClick={handleDemoLogin}
-                  className="w-full h-11 rounded-full border border-[#22402C]/25 bg-[#F4EFE4]/70 hover:bg-[#F4EFE4] text-[#22402C] font-medium text-sm transition-colors"
-                >
-                  Entrar rápido como Maria
-                </button>
-              </div>
-
               <p className="mt-6 text-center text-sm text-[#6B655D]">
                 Ainda não tem conta?{' '}
                 <button
                   type="button"
-                  onClick={() => onNavigate('register')}
+                  onClick={() => {
+                    resetFeedback();
+                    setSignupConfirmationEmail(null);
+                    onNavigate('register');
+                  }}
                   className="font-semibold text-[#22402C] hover:underline"
                 >
                   Criar minha conta
                 </button>
               </p>
             </>
+          ) : signupConfirmationEmail ? (
+            <div className="space-y-5">
+              <div className="rounded-2xl bg-[#E8F0E8] border border-[#C6DAC7] p-5 flex items-start gap-3">
+                <CheckCircle2 className="w-6 h-6 text-[#22402C] shrink-0 mt-0.5" />
+                <div>
+                  <h1 className="font-serif text-2xl font-semibold text-[#22402C]">
+                    Confirme seu e-mail
+                  </h1>
+                  <p className="text-sm text-[#2E261E] mt-1.5 leading-relaxed">
+                    Enviamos um link de confirmação para{' '}
+                    <strong>{signupConfirmationEmail}</strong>. Confirme seu cadastro e depois faça login para continuar.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignupConfirmationEmail(null);
+                  setForgotMode(false);
+                  onNavigate('login');
+                }}
+                className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors"
+              >
+                Ir para o login
+              </button>
+            </div>
           ) : (
             <>
               <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
@@ -323,16 +609,17 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
               <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-4">
                 <div>
                   <label htmlFor="reg-name" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Como gostaria de ser chamado(a)?
+                    Nome
                   </label>
                   <div className="relative">
                     <User className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="reg-name"
                       type="text"
+                      autoComplete="name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Ex.: Maria Clara"
+                      placeholder="Seu nome completo"
                       className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
                     />
                   </div>
@@ -347,6 +634,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                     <input
                       id="reg-email"
                       type="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="seu@email.com"
@@ -357,16 +645,17 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
 
                 <div>
                   <label htmlFor="reg-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Senha (mínimo 6 caracteres)
+                    Criar senha
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="reg-password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Crie uma senha segura"
+                      placeholder="Mínimo 6 caracteres"
                       className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
                     />
                     <button
@@ -376,6 +665,32 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                       className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="reg-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Confirmar senha
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reg-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repita sua senha"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>
@@ -417,7 +732,11 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 Já tem uma conta?{' '}
                 <button
                   type="button"
-                  onClick={() => onNavigate('login')}
+                  onClick={() => {
+                    resetFeedback();
+                    setForgotMode(false);
+                    onNavigate('login');
+                  }}
                   className="font-semibold text-[#22402C] hover:underline"
                 >
                   Entrar

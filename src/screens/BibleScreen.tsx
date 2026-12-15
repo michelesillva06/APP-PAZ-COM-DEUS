@@ -1,50 +1,103 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
-  Check,
   ChevronRight,
   Heart,
   Search,
   Share2,
   X,
 } from 'lucide-react';
-import {
-  BIBLE_CHAPTERS,
-  BIBLE_STUDIES,
-  FEATURED_BIBLE_VERSE,
-} from '../data/content';
-import type { BibleChapter, BibleStudy, FavoriteItem } from '../types/app';
+import { SpeechReaderBar } from '../components/SpeechReaderBar';
+import { ASSETS, BIBLE_CHAPTERS, BIBLE_STUDIES } from '../data/content';
+import { useSpeechReader } from '../hooks/useSpeechReader';
+import type {
+  BibleChapter,
+  BibleStudy,
+  FavoriteItem,
+  ReadingHistoryItem,
+} from '../types/app';
+import type { SharePayload } from '../utils/shareCardGenerator';
+
+interface FeaturedVerseContext {
+  id: string;
+  text: string;
+  reference: string;
+  theme: string;
+  imageUrl: string;
+  contextualMessages: Array<{ ref: string; text: string }>;
+}
 
 interface BibleScreenProps {
+  featuredVerse: FeaturedVerseContext;
+  dailyStudy: BibleStudy;
+  dateLabel: string;
   onBack: () => void;
   favorites: FavoriteItem[];
   onToggleFavorite: (item: Omit<FavoriteItem, 'savedAt'>) => void;
+  onShare: (payload: SharePayload) => void;
+  onRecordReading?: (item: Omit<ReadingHistoryItem, 'id' | 'readAt'>) => void;
 }
 
 export const BibleScreen: React.FC<BibleScreenProps> = ({
+  featuredVerse,
+  dailyStudy,
+  dateLabel,
   onBack,
   favorites,
   onToggleFavorite,
+  onShare,
+  onRecordReading,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showAllStudies, setShowAllStudies] = useState(false);
   const [activeStudy, setActiveStudy] = useState<BibleStudy | null>(null);
   const [activeChapter, setActiveChapter] = useState<BibleChapter | null>(null);
-  const [sharedToast, setSharedToast] = useState(false);
+
+  const speechReader = useSpeechReader();
+
+  useEffect(() => {
+    return () => {
+      speechReader.stop();
+    };
+  }, [activeStudy?.id, activeChapter?.id]);
+
+  useEffect(() => {
+    if (activeStudy) {
+      onRecordReading?.({
+        itemId: activeStudy.id,
+        itemType: 'study',
+        title: activeStudy.title,
+        subtitle: activeStudy.verseRef,
+      });
+    }
+  }, [activeStudy?.id]);
+
+  useEffect(() => {
+    if (activeChapter) {
+      onRecordReading?.({
+        itemId: activeChapter.id,
+        itemType: 'chapter',
+        title: `${activeChapter.book} ${activeChapter.chapter}`,
+        subtitle: activeChapter.title,
+      });
+    }
+  }, [activeChapter?.id]);
+
+  const allStudies = useMemo(() => [dailyStudy, ...BIBLE_STUDIES], [dailyStudy]);
 
   const filteredStudies = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = BIBLE_STUDIES.filter(
+    const list = allStudies.filter(
       (s) =>
         !q ||
         s.title.toLowerCase().includes(q) ||
         s.subtitle.toLowerCase().includes(q) ||
         s.verseRef.toLowerCase().includes(q)
     );
-    return showAllStudies || q ? list : list.slice(0, 3);
-  }, [query, showAllStudies]);
+    return showAllStudies || q ? list : list.slice(0, 4);
+  }, [allStudies, query, showAllStudies]);
 
   const filteredChapters = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -58,53 +111,85 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   }, [query]);
 
   const isVerseFav = favorites.some(
-    (f) => f.id === FEATURED_BIBLE_VERSE.id && f.type === 'verse'
+    (f) => f.id === featuredVerse.id && f.type === 'verse'
   );
 
-  const handleShareVerse = async () => {
-    const content = `${FEATURED_BIBLE_VERSE.text} — ${FEATURED_BIBLE_VERSE.reference}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: 'Versículo do Dia', text: content });
-        return;
-      } catch {
-        // fallback to clipboard
-      }
-    }
-    await navigator.clipboard?.writeText(content);
-    setSharedToast(true);
-    setTimeout(() => setSharedToast(false), 2000);
+  const handleShareFeaturedVerse = () => {
+    speechReader.stop();
+    onShare({
+      kicker: `Versículo do Dia · ${dateLabel}`,
+      title: featuredVerse.theme,
+      verseText: featuredVerse.text,
+      verseRef: featuredVerse.reference,
+      imageUrl: featuredVerse.imageUrl,
+    });
   };
 
   if (activeStudy) {
     const fav = favorites.some((f) => f.id === activeStudy.id && f.type === 'study');
+    const studyFullText = [
+      activeStudy.title,
+      activeStudy.subtitle,
+      `${activeStudy.verseText} (${activeStudy.verseRef})`,
+      '',
+      ...activeStudy.sections.map((s) => `${s.heading}.\n${s.content}`),
+      '',
+      `Aplicação prática: ${activeStudy.application}`,
+    ].join('. ');
+
     return (
       <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-12">
         <header className="flex items-center justify-between mb-5">
           <button
             type="button"
-            onClick={() => setActiveStudy(null)}
+            onClick={() => {
+              speechReader.stop();
+              setActiveStudy(null);
+            }}
             aria-label="Voltar para Bíblia"
             className="w-11 h-11 rounded-full flex items-center justify-center text-[#2E261E] hover:bg-[#EFECE4]"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <span className="text-sm font-medium text-[#6B655D]">Estudo Bíblico</span>
-          <button
-            type="button"
-            onClick={() =>
-              onToggleFavorite({
-                id: activeStudy.id,
-                type: 'study',
-                title: activeStudy.title,
-                subtitle: activeStudy.subtitle,
-              })
-            }
-            aria-label="Favoritar estudo"
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[#22402C] hover:bg-[#EFECE4]"
-          >
-            <Heart className={`w-5 h-5 ${fav ? 'fill-[#22402C]' : ''}`} />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                speechReader.stop();
+                onShare({
+                  kicker: 'Estudo Bíblico · Encontrando a Paz com Deus',
+                  title: activeStudy.title,
+                  verseText: activeStudy.verseText,
+                  verseRef: activeStudy.verseRef,
+                  bodyText: activeStudy.application,
+                  imageUrl: activeStudy.imageUrl || ASSETS.dailyBible,
+                });
+              }}
+              aria-label="Compartilhar estudo bíblico"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-[#2E261E] hover:bg-[#EFECE4]"
+            >
+              <Share2 className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onToggleFavorite({
+                  id: activeStudy.id,
+                  type: 'study',
+                  title: activeStudy.title,
+                  subtitle: activeStudy.subtitle,
+                  verseRef: activeStudy.verseRef,
+                  fullText: studyFullText,
+                  imageUrl: activeStudy.imageUrl || ASSETS.dailyBible,
+                })
+              }
+              aria-label={fav ? 'Remover estudo dos favoritos' : 'Favoritar estudo'}
+              className="w-11 h-11 rounded-full flex items-center justify-center text-[#22402C] hover:bg-[#EFECE4]"
+            >
+              <Heart className={`w-5 h-5 ${fav ? 'fill-[#22402C]' : ''}`} />
+            </button>
+          </div>
         </header>
 
         <article className="rounded-3xl bg-white border border-[#EAE4D9] overflow-hidden shadow-xs">
@@ -128,6 +213,19 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           </div>
 
           <div className="p-6 sm:p-8 space-y-5">
+            {/* Ouvir a leitura controls */}
+            <SpeechReaderBar
+              status={speechReader.status}
+              rate={speechReader.rate}
+              errorMsg={speechReader.errorMsg}
+              onPlay={() => speechReader.playText(studyFullText)}
+              onPause={speechReader.pause}
+              onResume={speechReader.resume}
+              onStop={speechReader.stop}
+              onChangeRate={speechReader.changeRate}
+              label="Ouvir a leitura"
+            />
+
             <div className="rounded-2xl bg-[#F4EFE4] p-4 sm:p-5 text-center">
               <p className="font-serif italic text-lg text-[#2E261E]">{activeStudy.verseText}</p>
               <p className="text-xs font-medium text-[#6B655D] mt-1">{activeStudy.verseRef}</p>
@@ -153,12 +251,21 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   }
 
   if (activeChapter) {
+    const chapterFullText = [
+      `${activeChapter.book} capítulo ${activeChapter.chapter}`,
+      activeChapter.title,
+      ...activeChapter.verses.map((v) => `Versículo ${v.number}. ${v.text}`),
+    ].join('. ');
+
     return (
       <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-12">
         <header className="flex items-center justify-between mb-5">
           <button
             type="button"
-            onClick={() => setActiveChapter(null)}
+            onClick={() => {
+              speechReader.stop();
+              setActiveChapter(null);
+            }}
             aria-label="Voltar para Bíblia"
             className="w-11 h-11 rounded-full flex items-center justify-center text-[#2E261E] hover:bg-[#EFECE4]"
           >
@@ -167,10 +274,43 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           <h1 className="font-serif text-2xl font-semibold text-[#2E261E]">
             {activeChapter.book} {activeChapter.chapter}
           </h1>
-          <div className="w-11" />
+          <button
+            type="button"
+            onClick={() => {
+              speechReader.stop();
+              onShare({
+                kicker: `Leitura Bíblica · ${activeChapter.book} ${activeChapter.chapter}`,
+                title: activeChapter.title,
+                verseText: `“${activeChapter.verses[0]?.text || ''}”`,
+                verseRef: `${activeChapter.book} ${activeChapter.chapter}:${activeChapter.verses[0]?.number || 1}`,
+                bodyText: activeChapter.verses
+                  .slice(1, 3)
+                  .map((v) => `${v.number}. ${v.text}`)
+                  .join(' '),
+                imageUrl: ASSETS.dailyBible,
+              });
+            }}
+            aria-label="Compartilhar capítulo"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#2E261E] hover:bg-[#EFECE4]"
+          >
+            <Share2 className="w-5 h-5" />
+          </button>
         </header>
 
-        <div className="rounded-3xl bg-white border border-[#EAE4D9] p-6 sm:p-8 shadow-xs space-y-4">
+        <div className="rounded-3xl bg-white border border-[#EAE4D9] p-6 sm:p-8 shadow-xs space-y-5">
+          {/* Ouvir a leitura controls */}
+          <SpeechReaderBar
+            status={speechReader.status}
+            rate={speechReader.rate}
+            errorMsg={speechReader.errorMsg}
+            onPlay={() => speechReader.playText(chapterFullText)}
+            onPause={speechReader.pause}
+            onResume={speechReader.resume}
+            onStop={speechReader.stop}
+            onChangeRate={speechReader.changeRate}
+            label="Ouvir a leitura"
+          />
+
           <h2 className="font-serif text-2xl font-semibold text-[#2E261E] text-center">
             {activeChapter.title}
           </h2>
@@ -194,7 +334,10 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
       <header className="flex items-center justify-between mb-4">
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => {
+            speechReader.stop();
+            onBack();
+          }}
           aria-label="Voltar ao início"
           className="w-11 h-11 rounded-full flex items-center justify-center text-[#2E261E] hover:bg-[#EFECE4] transition-colors"
         >
@@ -227,62 +370,129 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         </div>
       )}
 
+      {/* Featured Verse */}
       <section aria-label="Versículo em destaque" className="mb-6">
-        <div className="relative rounded-3xl overflow-hidden shadow-[0_6px_22px_rgba(34,64,44,0.1)] min-h-[175px] flex flex-col items-center justify-center text-center p-6">
+        <div className="relative rounded-3xl overflow-hidden shadow-[0_6px_22px_rgba(34,64,44,0.1)] min-h-[185px] flex flex-col items-center justify-center text-center p-6">
           <img
-            src={FEATURED_BIBLE_VERSE.imageUrl}
+            src={featuredVerse.imageUrl}
             alt="Paisagem dourada ao amanhecer"
             referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#F9F4E8]/82 via-[#F5EBD6]/68 to-[#2F2415]/60"
+            className="absolute inset-0 bg-gradient-to-b from-[#F9F4E8]/85 via-[#F5EBD6]/72 to-[#2F2415]/60"
           />
 
           <button
             type="button"
             onClick={() =>
               onToggleFavorite({
-                id: FEATURED_BIBLE_VERSE.id,
+                id: featuredVerse.id,
                 type: 'verse',
-                title: FEATURED_BIBLE_VERSE.reference,
-                subtitle: FEATURED_BIBLE_VERSE.text,
+                title: featuredVerse.reference,
+                subtitle: featuredVerse.text,
+                verseRef: featuredVerse.reference,
+                fullText: `${featuredVerse.text} (${featuredVerse.reference})`,
+                imageUrl: featuredVerse.imageUrl,
               })
             }
             aria-label={isVerseFav ? 'Remover versículo dos favoritos' : 'Salvar versículo'}
-            className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-[#22402C] flex items-center justify-center transition-colors"
+            className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-[#22402C] flex items-center justify-center transition-colors"
           >
             <Heart className={`w-4 h-4 ${isVerseFav ? 'fill-[#22402C]' : ''}`} />
           </button>
 
           <div className="relative z-10 max-w-md">
-            <p className="font-serif text-xl sm:text-2xl font-semibold text-[#2E261E] leading-snug">
-              {FEATURED_BIBLE_VERSE.text}
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#22402C] mb-1">
+              Contexto de {dateLabel} · {featuredVerse.theme}
             </p>
-            <p className="text-xs sm:text-sm font-medium text-[#2E261E]/80 mt-1.5">
-              {FEATURED_BIBLE_VERSE.reference}
+            <p className="font-serif text-xl sm:text-2xl font-semibold text-[#2E261E] leading-snug">
+              {featuredVerse.text}
+            </p>
+            <p className="text-xs sm:text-sm font-medium text-[#2E261E]/85 mt-1.5">
+              {featuredVerse.reference}
             </p>
             <button
               type="button"
-              onClick={handleShareVerse}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-white px-4 py-1.5 text-xs font-medium text-[#2E261E] shadow-xs transition-colors min-h-[34px]"
+              onClick={handleShareFeaturedVerse}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 hover:bg-white px-4 py-1.5 text-xs font-medium text-[#2E261E] shadow-xs transition-colors min-h-[36px]"
             >
-              {sharedToast ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#22402C]" />
-                  <span>Copiado</span>
-                </>
-              ) : (
-                <>
-                  <span>Compartilhar</span>
-                  <Share2 className="w-3.5 h-3.5" />
-                </>
-              )}
+              <span>Compartilhar</span>
+              <Share2 className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </section>
+
+      {/* Mensagens Bíblicas no Contexto de Hoje */}
+      {!query && featuredVerse.contextualMessages.length > 0 && (
+        <section aria-label="Mensagens bíblicas no contexto de hoje" className="mb-6">
+          <div className="flex items-center justify-between mb-2.5">
+            <h2 className="font-serif text-xl font-semibold text-[#2E261E]">
+              Mensagens no Contexto de Hoje
+            </h2>
+            <span className="text-xs text-[#6B655D]">{featuredVerse.theme}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {featuredVerse.contextualMessages.map((msg, idx) => {
+              const msgId = `${featuredVerse.id}-ctx-${idx}`;
+              const fav = favorites.some((f) => f.id === msgId && f.type === 'verse');
+              return (
+                <div
+                  key={msgId}
+                  className="rounded-2xl bg-[#F4EFE4] border border-[#E5DEC9] p-4 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <p className="font-serif italic text-base text-[#2E261E] leading-relaxed">
+                      {msg.text}
+                    </p>
+                    <p className="text-xs font-semibold text-[#22402C] mt-1.5">{msg.ref}</p>
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-[#E5DEC9]/80">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onToggleFavorite({
+                          id: msgId,
+                          type: 'verse',
+                          title: msg.ref,
+                          subtitle: msg.text,
+                          verseRef: msg.ref,
+                          fullText: `${msg.text} (${msg.ref})`,
+                          imageUrl: featuredVerse.imageUrl,
+                        })
+                      }
+                      aria-label={fav ? `Remover ${msg.ref} dos favoritos` : `Favoritar ${msg.ref}`}
+                      className="w-9 h-9 rounded-full bg-white/80 hover:bg-white text-[#22402C] flex items-center justify-center transition-colors"
+                    >
+                      <Heart className={`w-4 h-4 ${fav ? 'fill-[#22402C]' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        speechReader.stop();
+                        onShare({
+                          kicker: `Palavra de ${dateLabel} · ${featuredVerse.theme}`,
+                          title: featuredVerse.theme,
+                          verseText: msg.text,
+                          verseRef: msg.ref,
+                          imageUrl: featuredVerse.imageUrl,
+                        });
+                      }}
+                      aria-label={`Compartilhar ${msg.ref}`}
+                      className="h-9 px-3 rounded-full bg-white/90 hover:bg-white text-xs font-medium text-[#2E261E] inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Compartilhar</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section aria-label="Leitura Bíblica" className="mb-6">
         <div className="flex items-center justify-between mb-2.5">

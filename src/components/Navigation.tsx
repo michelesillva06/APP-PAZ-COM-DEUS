@@ -3,7 +3,6 @@ import {
   BookOpen,
   Heart,
   Home,
-  MessageCircleHeart,
   NotebookPen,
   Sparkles,
   Sprout,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { PrayingHandsIcon } from './BrandIcons';
 import { PWAInstallButton } from './PWAInstallButton';
+import { UserAvatar } from './UserAvatar';
 import type { BottomTabId, ScreenId, UserProfile } from '../types/app';
 
 interface BottomNavProps {
@@ -37,7 +37,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate }
     activeScreen === 'prayers' ||
     activeScreen === 'bible' ||
     activeScreen === 'devotional' ||
-    activeScreen === 'assistant' ||
     activeScreen === 'journey';
 
   return (
@@ -104,7 +103,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     { screen: 'prayers', label: 'Orações', icon: <PrayingHandsIcon className="w-[18px] h-[18px]" /> },
     { screen: 'bible', label: 'Bíblia e Estudos', icon: <BookOpen className="w-[18px] h-[18px]" /> },
     { screen: 'journey', label: 'Desafio de 21 Dias', icon: <Sprout className="w-[18px] h-[18px]" /> },
-    { screen: 'assistant', label: 'Converse com a Palavra', icon: <MessageCircleHeart className="w-[18px] h-[18px]" /> },
   ];
 
   const personalLinks: Array<{
@@ -190,11 +188,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onClick={() => onNavigate('profile')}
           className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-white border border-[#EAE4D9] hover:border-[#22402C]/30 transition-colors text-left"
         >
-          <img
-            src={user.avatarUrl}
-            alt={user.name}
-            referrerPolicy="no-referrer"
-            className="w-10 h-10 rounded-full object-cover shrink-0"
+          <UserAvatar
+            name={user.name}
+            avatarUrl={user.avatarUrl}
+            sizeClass="w-10 h-10"
+            textClass="text-base"
           />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-[#2E261E] truncate">{user.name}</p>

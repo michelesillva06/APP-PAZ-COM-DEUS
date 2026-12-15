@@ -6,7 +6,6 @@ export type ScreenId =
   | 'prayers'
   | 'bible'
   | 'devotional'
-  | 'assistant'
   | 'journey'
   | 'favorites'
   | 'journal'
@@ -23,7 +22,24 @@ export interface UserProfile {
   avatarUrl: string;
   spiritualGoal: string;
   dailyReminderTime: string;
+  preferredVoice?: 'Kore' | 'Charon' | 'Zephyr';
+  lastScreen?: ScreenId;
   createdAt: string;
+}
+
+export interface UserAccessStatus {
+  hasAccess: boolean;
+  source: 'pending' | 'activation_code' | 'admin_approval';
+  grantedAt?: string | null;
+}
+
+export interface ReadingHistoryItem {
+  id: string;
+  itemId: string;
+  itemType: 'devotional' | 'prayer' | 'study' | 'chapter';
+  title: string;
+  subtitle?: string;
+  readAt: string;
 }
 
 export interface PrayerItem {
@@ -93,7 +109,7 @@ export interface AudioMeditation {
   verseRef: string;
 }
 
-export type FavoriteType = 'prayer' | 'study' | 'verse' | 'devotional';
+export type FavoriteType = 'prayer' | 'study' | 'verse' | 'devotional' | 'message';
 
 export interface FavoriteItem {
   id: string;
@@ -101,6 +117,9 @@ export interface FavoriteItem {
   title: string;
   subtitle: string;
   savedAt: string;
+  verseRef?: string;
+  fullText?: string;
+  imageUrl?: string;
 }
 
 export interface JournalEntry {
@@ -112,10 +131,4 @@ export interface JournalEntry {
   createdAt: string;
 }
 
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  timestamp: string;
-  showPrayerAction?: boolean;
-}
+
