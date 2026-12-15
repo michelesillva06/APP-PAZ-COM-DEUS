@@ -49,7 +49,13 @@ export const storageService = {
   },
 
   getUser(): UserProfile | null {
-    return readJson<UserProfile | null>(STORAGE_KEYS.user, null);
+    const user = readJson<UserProfile | null>(STORAGE_KEYS.user, null);
+    if (user && user.avatarUrl.includes('user_avatar_maria_1797272791028')) {
+      const updated = { ...user, avatarUrl: ASSETS.avatarMaria };
+      writeJson(STORAGE_KEYS.user, updated);
+      return updated;
+    }
+    return user;
   },
 
   async signIn(email: string, password: string): Promise<UserProfile> {

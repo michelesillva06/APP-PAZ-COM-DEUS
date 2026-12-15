@@ -142,7 +142,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {/* Measured contrast scrim */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-r from-[#211911]/88 via-[#261D14]/72 to-[#261D14]/25"
+                className="absolute inset-0 bg-gradient-to-r from-[#241A0F]/82 via-[#2A1E12]/50 to-transparent"
               />
 
               <div className="relative z-10 p-5 sm:p-7 max-w-[360px]">

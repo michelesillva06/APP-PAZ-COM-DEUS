@@ -94,15 +94,15 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        {/* Soft warm top mist matching reference */}
+        {/* Subtle top warm light only where typography sits */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[54%] bg-gradient-to-b from-[#F5EFE4]/92 via-[#F5EFE4]/58 to-transparent"
+          className="absolute inset-x-0 top-0 h-[36%] bg-gradient-to-b from-[#F4EDE0]/55 via-[#F4EDE0]/20 to-transparent"
         />
-        {/* Subtle bottom warm shadow for readability */}
+        {/* Bottom forest shadow for crisp white text and buttons */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#193020]/95 via-[#1F3A28]/70 to-transparent"
+          className="absolute inset-x-0 bottom-0 h-[40%] bg-gradient-to-t from-[#193221]/88 via-[#203D29]/45 to-transparent"
         />
 
         {/* Layered organic forest green wave shapes at bottom */}
@@ -110,67 +110,71 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           viewBox="0 0 430 190"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="absolute bottom-0 inset-x-0 w-full h-44 pointer-events-none opacity-85"
+          className="absolute bottom-0 inset-x-0 w-full h-40 pointer-events-none opacity-90"
         >
           <path
             d="M0 78 C115 24, 240 128, 430 46 L430 190 L0 190 Z"
             fill="#3C5B42"
-            fillOpacity="0.52"
+            fillOpacity="0.48"
           />
           <path
             d="M0 105 C140 156, 290 46, 430 102 L430 190 L0 190 Z"
             fill="#22402C"
-            fillOpacity="0.88"
+            fillOpacity="0.86"
           />
         </svg>
 
-        <div className="relative z-10 flex justify-end px-4 pt-4">
+        <div className="absolute top-4 right-4 z-20">
           <PWAInstallButton compact />
         </div>
 
-        {/* Top Logo Lockup */}
-        <header className="relative z-10 flex flex-col items-center text-center pt-6 md:pt-8 px-6">
-          <DoveEmblem className="w-12 h-12 drop-shadow-xs mb-1" color="#FAF8F4" />
+        {/* Top Logo Lockup matching reference mockup */}
+        <header className="relative z-10 flex flex-col items-center text-center pt-12 sm:pt-14 px-6">
+          <div className="pl-16 mb-0.5">
+            <DoveEmblem className="w-12 h-12 drop-shadow-xs" color="#FFFFFF" />
+          </div>
           <div className="select-none">
             <div className="flex items-baseline justify-center gap-2">
-              <span className="font-serif italic font-semibold text-6xl sm:text-7xl text-[#4A2E1B] tracking-tight leading-none">
+              <span className="font-serif italic font-semibold text-[64px] sm:text-[74px] text-[#3E2414] tracking-tight leading-none">
                 Paz
               </span>
-              <span className="font-serif italic font-medium text-4xl sm:text-5xl text-[#5A3A24] leading-none">
+              <span className="font-serif italic font-medium text-[38px] sm:text-[44px] text-[#4C2D19] leading-none">
                 com
               </span>
             </div>
-            <div className="font-serif italic font-semibold text-6xl sm:text-7xl text-[#4A2E1B] tracking-tight leading-[0.88] mt-0.5">
+            <div className="font-serif italic font-semibold text-[64px] sm:text-[74px] text-[#3E2414] tracking-tight leading-[0.86] mt-0.5">
               Deus
             </div>
           </div>
-          <p className="mt-5 text-base sm:text-lg font-medium text-[#2E261E] max-w-[250px] leading-snug">
-            Fé, oração e esperança todos os dias.
+          <p className="mt-5 pl-14 sm:pl-16 text-[15px] sm:text-base font-medium text-[#2A1E15] max-w-[260px] leading-snug">
+            Fé, oração e esperança
+            <span className="block">todos os dias.</span>
           </p>
         </header>
 
         {/* Bottom CTA & Scripture */}
-        <main className="relative z-10 w-full max-w-sm mx-auto px-6 pb-9 pt-6 flex flex-col items-center">
+        <main className="relative z-10 w-full max-w-sm mx-auto px-6 pb-8 pt-6 flex flex-col items-center">
           <div className="w-full space-y-3">
             <button
               type="button"
               onClick={() => onNavigate('login')}
-              className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] active:scale-[0.99] text-white font-medium text-[15px] shadow-lg shadow-black/25 transition-all flex items-center justify-center"
+              className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] border border-[#456D52]/70 active:scale-[0.99] text-white font-medium text-[15px] shadow-lg shadow-black/25 transition-all flex items-center justify-center"
             >
               Entrar
             </button>
             <button
               type="button"
               onClick={() => onNavigate('register')}
-              className="w-full h-12 rounded-full border border-white/75 bg-[#1B3323]/45 hover:bg-[#1B3323]/70 active:scale-[0.99] text-white font-medium text-[15px] backdrop-blur-xs transition-all flex items-center justify-center"
+              className="w-full h-12 rounded-full border border-white/80 bg-[#1B3323]/45 hover:bg-[#1B3323]/70 active:scale-[0.99] text-white font-medium text-[15px] backdrop-blur-xs transition-all flex items-center justify-center"
             >
               Criar minha conta
             </button>
           </div>
 
-          <p className="mt-6 text-center text-xs sm:text-[13px] text-white/90 leading-relaxed max-w-[290px] font-serif italic">
-            “Entrega o teu caminho ao Senhor, confia nEle, e o mais Ele fará.”
-            <span className="block not-italic font-sans text-[11px] text-white/80 mt-0.5">
+          <p className="mt-5 text-center text-[13px] text-white/95 leading-relaxed max-w-[300px] font-serif italic">
+            “Entrega o teu caminho ao Senhor,
+            <span className="block">confia nEle, e o mais Ele fará.”</span>
+            <span className="block not-italic font-sans text-[11px] text-white/85 mt-0.5">
               (Salmos 37:5)
             </span>
           </p>
