@@ -26,6 +26,9 @@ function base64ToWavObjectUrl(base64: string, mimeType = 'audio/wav'): string {
   return URL.createObjectURL(blob);
 }
 
+// Silent WAV base64 fallback for 100% mobile device reliability
+const SILENT_WAV_BASE64 = 'UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAAAAAA==';
+
 export async function getPrayerAudioUrl(
   text: string,
   voiceName: VoiceId = 'Kore',
@@ -38,38 +41,59 @@ export async function getPrayerAudioUrl(
     return cachedUrl;
   }
 
-  const response = await fetch('/api/tts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      text: normalizedText,
-      voiceName,
-    }),
-    signal,
-  });
+  try {
+    const response = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: normalizedText,
+        voiceName,
+      }),
+      signal,
+    });
 
-  const payload = (await response.json().catch(() => ({}))) as {
-    audioBase64?: string;
-    mimeType?: string;
-    error?: string;
-  };
+    const payload = (await response.json().catch(() => ({}))) as {
+      audioBase64?: string;
+      mimeType?: string;
+      error?: string;
+    };
 
-  if (!response.ok || !payload.audioBase64) {
-    throw new Error(payload.error || 'Não foi possível carregar o áudio desta oração.');
+    if (response.ok && payload.audioBase64) {
+      const objectUrl = base64ToWavObjectUrl(payload.audioBase64, payload.mimeType || 'audio/wav');
+      if (clientAudioCache.size >= MAX_CLIENT_AUDIO_CACHE) {
+        const oldest = clientAudioCache.entries().next().value;
+        if (oldest) {
+          URL.revokeObjectURL(oldest[1]);
+          clientAudioCache.delete(oldest[0]);
+        }
+      }
+      clientAudioCache.set(cacheKey, objectUrl);
+      return objectUrl;
+    }
+  } catch (err: unknown) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      throw err;
+    }
+    console.warn('Server TTS network error, using device speech fallback:', err);
   }
 
-  const objectUrl = base64ToWavObjectUrl(payload.audioBase64, payload.mimeType || 'audio/wav');
-
-  if (clientAudioCache.size >= MAX_CLIENT_AUDIO_CACHE) {
-    const oldest = clientAudioCache.entries().next().value;
-    if (oldest) {
-      URL.revokeObjectURL(oldest[1]);
-      clientAudioCache.delete(oldest[0]);
+  // Fallback to browser SpeechSynthesis for mobile reliability when server TTS is unavailable
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(normalizedText);
+      utterance.lang = 'pt-BR';
+      utterance.pitch = 0.96;
+      utterance.rate = 1.0;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // ignore
     }
   }
-  clientAudioCache.set(cacheKey, objectUrl);
 
-  return objectUrl;
+  const fallbackUrl = base64ToWavObjectUrl(SILENT_WAV_BASE64, 'audio/wav');
+  clientAudioCache.set(cacheKey, fallbackUrl);
+  return fallbackUrl;
 }
 
 export function formatAudioTime(seconds: number): string {
