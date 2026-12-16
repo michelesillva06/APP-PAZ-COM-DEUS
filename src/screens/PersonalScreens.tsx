@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { PrayingHandsIcon } from '../components/BrandIcons';
+import { PortalSheet } from '../components/PortalSheet';
 import { ASSETS } from '../data/content';
 import type {
   FavoriteItem,
@@ -232,10 +233,15 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
         </div>
       )}
 
-      {selectedFav && (
-        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/55 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-t-3xl md:rounded-3xl bg-[#FAF8F4] border border-[#EAE4D9] p-6 shadow-2xl max-h-[86vh] overflow-y-auto animate-fade-in">
-            <div className="w-10 h-1.5 bg-[#D8D0C3] rounded-full mx-auto mb-4 md:hidden" />
+      <PortalSheet
+        open={Boolean(selectedFav)}
+        onClose={() => setSelectedFav(null)}
+        variant="dialog"
+        maxWidthClass="sm:max-w-lg"
+      >
+        {selectedFav && (
+          <div className="p-6 overflow-y-auto overscroll-contain max-h-[88dvh]">
+            <div className="w-10 h-1.5 bg-[#D8D0C3] rounded-full mx-auto mb-4 sm:hidden" />
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <p className="text-xs font-semibold text-[#8E6928]">
@@ -249,7 +255,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
                 type="button"
                 onClick={() => setSelectedFav(null)}
                 aria-label="Fechar leitura do favorito"
-                className="w-10 h-10 rounded-full flex items-center justify-center text-[#6B655D] hover:bg-[#EFECE4]"
+                className="w-11 h-11 rounded-full flex items-center justify-center bg-[#22402C] text-white hover:bg-[#193020] shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -296,8 +302,8 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </PortalSheet>
     </div>
   );
 };

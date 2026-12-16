@@ -5,6 +5,7 @@ import {
   formatAudioTime,
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
+  isRetryableAudioError,
   loadAudioPosition,
   loadAudioRate,
   prepareAudioElementForMobile,
@@ -36,7 +37,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
     loadAudioPosition(textToRead)
   );
   const [rate, setRate] = useState<PlaybackRate>(() => loadAudioRate());
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ message: string; retryable: boolean } | null>(null);
   const [readyNotice, setReadyNotice] = useState<string | null>(null);
   const [partStatus, setPartStatus] = useState<{ current: number; total: number } | null>(null);
 
@@ -87,7 +88,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
     setStatus('idle');
     setCurrentTime(saved);
     setDuration(0);
-    setErrorMsg(null);
+    setErrorState(null);
     setReadyNotice(null);
     setPartStatus(null);
   }, [textToRead]);
@@ -236,11 +237,13 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
           void loadAndPlaySegment(audio, followingIdx, controller).catch((err: unknown) => {
             if ((err as { name?: string })?.name === 'AbortError') return;
             setStatus('idle');
-            setErrorMsg(
-              err instanceof Error
-                ? err.message
-                : 'Não foi possível continuar o próximo trecho do áudio.'
-            );
+            setErrorState({
+              message:
+                err instanceof Error
+                  ? err.message
+                  : 'Não foi possível continuar o próximo trecho do áudio.',
+              retryable: isRetryableAudioError(err),
+            });
           });
           return;
         }
@@ -248,6 +251,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
         setSavedResumeTime(0);
         setStatus('idle');
         setCurrentTime(0);
+        setReadyNotice(null);
         setPartStatus(null);
       };
 
@@ -256,7 +260,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
           retriedBrokenCacheRef.current = true;
           segmentUrlsRef.current[segIndex] = null;
           setStatus('loading');
-          setErrorMsg(null);
+          setErrorState(null);
           void invalidatePrayerAudioCache(segText, 'Charon').then(() => {
             if (!controller.signal.aborted) {
               void loadAndPlaySegment(audio, segIndex, controller, { forceRefresh: true }).catch(
@@ -264,11 +268,13 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
                   if ((err as { name?: string })?.name === 'AbortError') return;
                   loadedTextRef.current = null;
                   setStatus('idle');
-                  setErrorMsg(
-                    err instanceof Error
-                      ? err.message
-                      : 'Não foi possível reproduzir o áudio neste aparelho. Tente novamente.'
-                  );
+                  setErrorState({
+                    message:
+                      err instanceof Error
+                        ? err.message
+                        : 'Não foi possível reproduzir o áudio neste aparelho. Tente novamente.',
+                    retryable: isRetryableAudioError(err),
+                  });
                 }
               );
             }
@@ -278,7 +284,10 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
 
         loadedTextRef.current = null;
         setStatus('idle');
-        setErrorMsg('Não foi possível reproduzir o áudio neste aparelho. Tente novamente.');
+        setErrorState({
+          message: 'Não foi possível reproduzir o áudio neste aparelho. Tente novamente.',
+          retryable: true,
+        });
       };
 
       audio.src = segUrl;
@@ -305,7 +314,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
   );
 
   const startPlayback = async (options?: { forceRefresh?: boolean }) => {
-    setErrorMsg(null);
+    setErrorState(null);
     setReadyNotice(null);
 
     if (
@@ -371,11 +380,13 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
       if ((err as { name?: string })?.name === 'AbortError') return;
       loadedTextRef.current = null;
       setStatus('idle');
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível preparar o áudio agora. Tente novamente.'
-      );
+      setErrorState({
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível preparar o áudio agora. Tente novamente.',
+        retryable: isRetryableAudioError(err),
+      });
     }
   };
 
@@ -393,7 +404,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
 
   const handleResume = async () => {
     if (audioRef.current) {
-      setErrorMsg(null);
+      setErrorState(null);
       setReadyNotice(null);
       try {
         audioRef.current.playbackRate = rate;
@@ -529,20 +540,26 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
         </div>
       )}
 
-      {errorMsg && (
+      {errorState && (
         <div
           role="alert"
-          className="rounded-xl bg-red-500/20 border border-red-300/30 px-3.5 py-2.5 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2"
+          className={`rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+            errorState.retryable
+              ? 'bg-red-500/20 border-red-300/30 text-amber-100'
+              : 'bg-[#C59B52]/20 border-[#E8CFA1]/35 text-[#FAF8F4]'
+          }`}
         >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => void startPlayback({ forceRefresh: false })}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1 font-semibold text-white shrink-0 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Tentar novamente</span>
-          </button>
+          <span className="leading-relaxed">{errorState.message}</span>
+          {errorState.retryable && (
+            <button
+              type="button"
+              onClick={() => void startPlayback({ forceRefresh: false })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1 font-semibold text-white shrink-0 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Tentar novamente</span>
+            </button>
+          )}
         </div>
       )}
 

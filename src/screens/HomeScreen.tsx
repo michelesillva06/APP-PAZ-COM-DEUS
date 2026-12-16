@@ -32,6 +32,7 @@ import { ALL_EBOOK_ITEMS } from '../data/ebookContent';
 import {
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
+  isRetryableAudioError,
   prepareAudioElementForMobile,
   unlockMobileAudio,
 } from '../services/ttsService';
@@ -87,7 +88,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [encouragementAudioStatus, setEncouragementAudioStatus] = useState<
     'idle' | 'loading' | 'ready' | 'playing' | 'paused'
   >('idle');
-  const [encouragementAudioError, setEncouragementAudioError] = useState<string | null>(null);
+  const [encouragementAudioError, setEncouragementAudioError] = useState<{
+    message: string;
+    retryable: boolean;
+  } | null>(null);
   const encouragementAudioRef = useRef<HTMLAudioElement | null>(null);
   const encouragementAbortRef = useRef<AbortController | null>(null);
   const loadedEncouragementScriptRef = useRef<string | null>(null);
@@ -162,7 +166,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           setEncouragementAudioStatus('playing');
         } catch {
           setEncouragementAudioStatus('ready');
-          setEncouragementAudioError('Áudio pronto! Toque novamente para iniciar.');
+          setEncouragementAudioError({
+            message: 'Áudio pronto! Toque novamente para iniciar.',
+            retryable: true,
+          });
         }
       }
       return;
@@ -215,7 +222,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         }
         loadedEncouragementScriptRef.current = null;
         setEncouragementAudioStatus('idle');
-        setEncouragementAudioError('Não foi possível reproduzir o áudio agora. Tente novamente.');
+        setEncouragementAudioError({
+          message: 'Não foi possível reproduzir o áudio agora. Tente novamente.',
+          retryable: true,
+        });
       };
 
       audio.src = result.url;
@@ -227,7 +237,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       } catch (playErr: unknown) {
         if ((playErr as { name?: string })?.name === 'NotAllowedError') {
           setEncouragementAudioStatus('ready');
-          setEncouragementAudioError('Áudio pronto! Toque no botão abaixo para iniciar.');
+          setEncouragementAudioError({
+            message: 'Áudio pronto! Toque no botão abaixo para iniciar.',
+            retryable: true,
+          });
           return;
         }
         throw playErr;
@@ -236,11 +249,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       if ((err as { name?: string })?.name === 'AbortError') return;
       loadedEncouragementScriptRef.current = null;
       setEncouragementAudioStatus('idle');
-      setEncouragementAudioError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível preparar o áudio. Tente novamente.'
-      );
+      setEncouragementAudioError({
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível preparar o áudio. Tente novamente.',
+        retryable: isRetryableAudioError(err),
+      });
     }
   };
 
@@ -527,23 +542,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             {encouragementAudioError && (
               <div
-                className={`rounded-2xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 ${
-                  encouragementAudioStatus === 'ready'
+                role="alert"
+                className={`rounded-2xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  encouragementAudioStatus === 'ready' || !encouragementAudioError.retryable
                     ? 'bg-[#F4EFE4] border-[#D8C79F] text-[#22402C]'
                     : 'bg-[#FDF2F2] border-[#F2D0CD] text-[#9E352B]'
                 }`}
               >
-                <span>{encouragementAudioError}</span>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleEncouragementAudio(false)}
-                  className="inline-flex items-center gap-1 font-semibold underline shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>
-                    {encouragementAudioStatus === 'ready' ? 'Tocar agora' : 'Tentar novamente'}
-                  </span>
-                </button>
+                <span className="leading-relaxed">{encouragementAudioError.message}</span>
+                {encouragementAudioError.retryable && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleEncouragementAudio(false)}
+                    className="inline-flex items-center gap-1 font-semibold underline shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>
+                      {encouragementAudioStatus === 'ready' ? 'Tocar agora' : 'Tentar novamente'}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 

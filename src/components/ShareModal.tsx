@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileText, Image as ImageIcon, Loader2, Share2, X } from 'lucide-react';
+import { PortalSheet } from './PortalSheet';
 import {
   dataUrlToPngFile,
   formatShareText,
@@ -111,9 +112,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/55 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-t-3xl md:rounded-3xl bg-[#FAF8F4] border border-[#EAE4D9] p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div className="w-10 h-1.5 bg-[#D8D0C3] rounded-full mx-auto mb-3 md:hidden" />
+    <PortalSheet open onClose={onClose} variant="dialog" maxWidthClass="sm:max-w-md">
+      <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain max-h-[90dvh]">
+        <div className="w-10 h-1.5 bg-[#D8D0C3] rounded-full mx-auto mb-3 sm:hidden" />
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="font-serif text-2xl font-semibold text-[#2E261E] leading-tight">
@@ -125,7 +126,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
             type="button"
             onClick={onClose}
             aria-label="Fechar compartilhamento"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#6B655D] hover:bg-[#EFECE4]"
+            className="w-11 h-11 rounded-full flex items-center justify-center bg-[#F4EFE4] text-[#22402C] hover:bg-[#EAE4D9]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -219,6 +220,6 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
           </p>
         </details>
       </div>
-    </div>
+    </PortalSheet>
   );
 };

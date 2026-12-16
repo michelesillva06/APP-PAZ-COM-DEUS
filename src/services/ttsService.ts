@@ -1,5 +1,25 @@
 export type VoiceId = 'Charon' | 'Kore' | 'Zephyr';
 export type PlaybackRate = 0.75 | 1 | 1.25 | 1.5;
+export type TtsErrorKind = 'no-server' | 'rate-limit' | 'network' | 'config' | 'playback' | 'empty';
+
+export class TtsError extends Error {
+  readonly kind: TtsErrorKind;
+  readonly retryable: boolean;
+
+  constructor(kind: TtsErrorKind, retryable: boolean, message: string) {
+    super(message);
+    this.name = 'TtsError';
+    this.kind = kind;
+    this.retryable = retryable;
+  }
+}
+
+export function isRetryableAudioError(err: unknown): boolean {
+  if (err instanceof TtsError) {
+    return err.retryable;
+  }
+  return true;
+}
 
 export interface VoiceOption {
   id: VoiceId;
@@ -399,22 +419,51 @@ async function fetchTtsBlobFromServer(
           serverMsg = errPayload.error || '';
         }
 
-        if (response.status === 404 || contentType.includes('text/html')) {
-          throw new Error(
-            'O servidor de voz não respondeu neste endereço. Abra o link publicado com servidor ativo ou tente novamente.'
+        if (
+          response.status === 404 ||
+          response.status === 405 ||
+          response.status === 501 ||
+          contentType.includes('text/html')
+        ) {
+          throw new TtsError(
+            'no-server',
+            false,
+            'O áudio ainda não está ativo neste link. Abra o link novo do aplicativo que será enviado após a publicação, ou continue lendo normalmente por aqui.'
+          );
+        }
+
+        if (response.status === 429) {
+          throw new TtsError(
+            'rate-limit',
+            true,
+            serverMsg ||
+              'O limite diário gratuito de geração de novos áudios foi atingido neste momento. Áudios já salvos neste aparelho continuam tocando normalmente.'
+          );
+        }
+
+        if (response.status === 503 || response.status === 401 || response.status === 403) {
+          throw new TtsError(
+            'config',
+            false,
+            serverMsg ||
+              'O áudio ainda não está ativo neste servidor. Continue lendo normalmente por aqui.'
           );
         }
 
         // Retry once on transient 5xx errors
         if (response.status >= 500 && attempt < maxAttempts) {
-          lastError = new Error(
+          lastError = new TtsError(
+            'network',
+            true,
             serverMsg || 'O servidor de áudio está ocupado. Tentando novamente...'
           );
           await new Promise((r) => window.setTimeout(r, 1200));
           continue;
         }
 
-        throw new Error(
+        throw new TtsError(
+          'network',
+          true,
           serverMsg || 'Não foi possível preparar o áudio agora. Tente novamente.'
         );
       }
@@ -422,7 +471,7 @@ async function fetchTtsBlobFromServer(
       if (contentType.startsWith('audio/')) {
         const blob = await response.blob();
         if (blob.size < 128) {
-          throw new Error('O áudio recebido veio vazio. Tente novamente.');
+          throw new TtsError('playback', true, 'O áudio recebido veio vazio. Tente novamente.');
         }
         return { blob, mimeType: contentType.split(';')[0] || 'audio/mpeg' };
       }
@@ -434,7 +483,9 @@ async function fetchTtsBlobFromServer(
           error?: string;
         };
         if (!payload.audioBase64) {
-          throw new Error(
+          throw new TtsError(
+            'playback',
+            true,
             payload.error || 'O áudio não retornou conteúdo válido. Tente novamente.'
           );
         }
@@ -443,13 +494,18 @@ async function fetchTtsBlobFromServer(
         return { blob, mimeType };
       }
 
-      // Unexpected HTML (e.g., static hosting SPA fallback)
-      throw new Error(
-        'O servidor de voz não respondeu neste endereço. Verifique se a publicação inclui o servidor.'
+      // Unexpected HTML or non-audio response (e.g., static hosting SPA fallback)
+      throw new TtsError(
+        'no-server',
+        false,
+        'O áudio ainda não está ativo neste link. Abra o link novo do aplicativo que será enviado após a publicação, ou continue lendo normalmente por aqui.'
       );
     } catch (err: unknown) {
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
+      }
+      if (err instanceof TtsError && !err.retryable) {
+        throw err;
       }
 
       const isTimeout = (err as { name?: string })?.name === 'AbortError';
@@ -461,7 +517,9 @@ async function fetchTtsBlobFromServer(
         msg.toLowerCase().includes('load failed');
 
       if ((isTimeout || isNetworkFailure) && attempt < maxAttempts) {
-        lastError = new Error(
+        lastError = new TtsError(
+          'network',
+          true,
           isTimeout
             ? 'O preparo do áudio demorou mais que o esperado. Tentando novamente...'
             : 'Falha momentânea na conexão. Tentando novamente...'
@@ -471,19 +529,26 @@ async function fetchTtsBlobFromServer(
       }
 
       if (isTimeout) {
-        throw new Error(
+        throw new TtsError(
+          'network',
+          true,
           'O preparo do áudio demorou mais que o esperado no celular. Toque em "Tentar novamente".'
         );
       }
       if (isNetworkFailure) {
-        throw new Error(
+        throw new TtsError(
+          'network',
+          true,
           'Sem conexão estável com o servidor de áudio. Verifique sua internet e toque em "Tentar novamente".'
         );
       }
       if (err instanceof Error) {
         throw err;
       }
-      throw lastError || new Error('Não foi possível carregar o áudio. Tente novamente.');
+      throw (
+        lastError ||
+        new TtsError('network', true, 'Não foi possível carregar o áudio. Tente novamente.')
+      );
     } finally {
       window.clearTimeout(timeoutId);
       signal?.removeEventListener('abort', onExternalAbort);

@@ -16,8 +16,10 @@ import {
   Users,
   Wallet,
   Wind,
+  X,
 } from 'lucide-react';
 import { AudioPlayerBar } from '../components/AudioPlayerBar';
+import { PortalSheet } from '../components/PortalSheet';
 import { ResilientImage } from '../components/ResilientImage';
 import {
   SITUATIONAL_PRAYERS,
@@ -28,6 +30,7 @@ import { ALL_EBOOK_ITEMS } from '../data/ebookContent';
 import {
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
+  isRetryableAudioError,
   prepareAudioElementForMobile,
   unlockMobileAudio,
 } from '../services/ttsService';
@@ -129,6 +132,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
   const [cardAudioError, setCardAudioError] = useState<{
     id: string;
     message: string;
+    retryable: boolean;
   } | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -270,6 +274,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
           setCardAudioError({
             id: prayer.id,
             message: 'Áudio pronto! Toque em "Tocar agora" para iniciar.',
+            retryable: true,
           });
         }
       }
@@ -327,6 +332,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
         setCardAudioError({
           id: prayer.id,
           message: 'Não foi possível reproduzir o áudio desta oração.',
+          retryable: true,
         });
       };
 
@@ -342,6 +348,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
           setCardAudioError({
             id: prayer.id,
             message: 'Áudio pronto! Toque em "Ouvir" para iniciar a reprodução.',
+            retryable: true,
           });
           return;
         }
@@ -357,6 +364,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
           err instanceof Error
             ? err.message
             : 'Não foi possível preparar o áudio. Tente novamente.',
+        retryable: isRetryableAudioError(err),
       });
     } finally {
       if (abortRef.current === controller) {
@@ -384,129 +392,6 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
     stopListAudio();
     setActivePrayer(null);
   };
-
-  if (activePrayer) {
-    const fav = isFav(activePrayer.id);
-    const prayerFullText = buildAudioScript(activePrayer);
-
-    return (
-      <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:pb-12 animate-fade-in">
-        <header className="flex items-center justify-between mb-5">
-          <button
-            type="button"
-            onClick={closeDetail}
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#22402C] hover:text-[#193020] min-h-[44px] min-w-[44px]"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            <span>Voltar às Orações</span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                onToggleFavorite({
-                  id: activePrayer.id,
-                  type: 'prayer',
-                  title: activePrayer.title,
-                  subtitle: activePrayer.verseRef,
-                  verseRef: activePrayer.verseRef,
-                  fullText: buildFavoriteFullText(activePrayer),
-                  imageUrl: activePrayer.imageUrl,
-                })
-              }
-              aria-label={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-              className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 shadow-xs ${
-                fav
-                  ? 'bg-[#22402C] text-[#E8CFA1]'
-                  : 'bg-white border border-[#D8D0C3] text-[#2E261E] hover:bg-[#F4EFE4]'
-              }`}
-            >
-              <Heart className={`w-5 h-5 ${fav ? 'fill-[#E8CFA1]' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSharePrayer(activePrayer)}
-              aria-label="Compartilhar oração"
-              className="w-11 h-11 rounded-full bg-white border border-[#D8D0C3] text-[#2E261E] hover:bg-[#F4EFE4] flex items-center justify-center transition-colors shadow-xs"
-            >
-              <Share2 className="w-5 h-5" />
-            </button>
-          </div>
-        </header>
-
-        <article className="rounded-3xl bg-white border border-[#E5DEC9] shadow-[0_12px_32px_rgba(34,64,44,0.1)] overflow-hidden">
-          <div className="relative h-56 sm:h-72 w-full overflow-hidden bg-[#22402C]">
-            <ResilientImage
-              src={activePrayer.imageUrl}
-              alt={activePrayer.title}
-              className="w-full h-full object-cover opacity-90"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#16271C]/90 via-black/35 to-transparent" />
-            <div className="absolute bottom-5 left-6 right-6 text-white">
-              <p className="text-xs font-medium text-[#E8CFA1] mb-1">
-                {activePrayer.subtitle}
-              </p>
-              <h1 className="font-serif text-2xl sm:text-3xl font-semibold leading-tight">
-                {activePrayer.title}
-              </h1>
-            </div>
-          </div>
-
-          <div className="p-6 sm:p-8 space-y-6">
-            {activePrayer.source === 'app-situational' && (
-              <div className="rounded-2xl bg-[#FDF9F0] border border-[#E5D7B8] px-4 py-3 text-xs text-[#6B4F23] font-medium leading-relaxed">
-                Orientação do aplicativo · Oração complementar para situações do dia a dia (não faz parte do texto original do e-book).
-              </div>
-            )}
-
-            <AudioPlayerBar
-              key={activePrayer.id}
-              textToRead={prayerFullText}
-              title={activePrayer.title}
-            />
-
-            <div className="rounded-2xl bg-[#F4EFE4] border border-[#E7DFCE] p-5 text-center">
-              <p className="font-serif italic text-lg sm:text-xl text-[#2E261E] leading-relaxed">
-                {activePrayer.verseText}
-              </p>
-              <p className="text-xs font-medium text-[#6B655D] mt-1.5">
-                {activePrayer.verseRef}
-              </p>
-            </div>
-
-            <div className="space-y-4 text-base sm:text-[17px] text-[#2E261E] leading-[1.75]">
-              {activePrayer.body.map((paragraph, idx) => (
-                <p key={idx}>{paragraph}</p>
-              ))}
-            </div>
-
-            {activePrayer.practicalStep && (
-              <div className="rounded-2xl bg-[#FDF9F0] border border-[#E5D7B8] p-5 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#6B4F23]">
-                  Passo prático — orientação do aplicativo
-                </p>
-                <p className="text-sm sm:text-base text-[#2E261E] leading-relaxed">
-                  {activePrayer.practicalStep}
-                </p>
-              </div>
-            )}
-
-            <div className="pt-4 border-t border-[#EAE4D9]">
-              <button
-                type="button"
-                onClick={() => handleSharePrayer(activePrayer)}
-                className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all shadow-md active:scale-[0.98]"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Compartilhar Oração</span>
-              </button>
-            </div>
-          </div>
-        </article>
-      </div>
-    );
-  }
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:pb-12 animate-fade-in">
@@ -627,17 +512,23 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                       {hasError && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="rounded-xl bg-[#FDF2F2] border border-[#F2D0CD] px-3 py-2 text-xs text-[#9E352B] flex items-center justify-between gap-2"
+                          className={`rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                            cardAudioError.retryable
+                              ? 'bg-[#FDF2F2] border-[#F2D0CD] text-[#9E352B]'
+                              : 'bg-[#FDF9F0] border-[#E5D7B8] text-[#6B4F23]'
+                          }`}
                         >
                           <span className="leading-snug">{cardAudioError.message}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => handleCardListen(e, detail)}
-                            className="inline-flex items-center gap-1 font-semibold underline shrink-0"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Tentar novamente</span>
-                          </button>
+                          {cardAudioError.retryable && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleCardListen(e, detail)}
+                              className="inline-flex items-center gap-1 font-semibold underline shrink-0"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Tentar novamente</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -775,17 +666,23 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                       {hasError && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="rounded-xl bg-[#FDF2F2] border border-[#F2D0CD] px-3 py-2 text-xs text-[#9E352B] flex items-center justify-between gap-2"
+                          className={`rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                            cardAudioError.retryable
+                              ? 'bg-[#FDF2F2] border-[#F2D0CD] text-[#9E352B]'
+                              : 'bg-[#FDF9F0] border-[#E5D7B8] text-[#6B4F23]'
+                          }`}
                         >
                           <span className="leading-snug">{cardAudioError.message}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => handleCardListen(e, detail)}
-                            className="inline-flex items-center gap-1 font-semibold underline shrink-0"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Tentar novamente</span>
-                          </button>
+                          {cardAudioError.retryable && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleCardListen(e, detail)}
+                              className="inline-flex items-center gap-1 font-semibold underline shrink-0"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Tentar novamente</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -830,6 +727,146 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
           )}
         </div>
       )}
+
+      {/* Prayer Detail Modal/Sheet anchored cleanly at viewport top */}
+      <PortalSheet
+        open={Boolean(activePrayer)}
+        onClose={closeDetail}
+        variant="reader"
+        maxWidthClass="sm:max-w-3xl"
+      >
+        {activePrayer &&
+          (() => {
+            const fav = isFav(activePrayer.id);
+            const prayerFullText = buildAudioScript(activePrayer);
+
+            return (
+              <>
+                <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 bg-white border-b border-[#EAE4D9]">
+                  <button
+                    type="button"
+                    onClick={closeDetail}
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 -ml-1 rounded-full text-xs sm:text-sm font-semibold text-[#22402C] hover:bg-[#F4EFE4] transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Voltar às Orações</span>
+                  </button>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onToggleFavorite({
+                          id: activePrayer.id,
+                          type: 'prayer',
+                          title: activePrayer.title,
+                          subtitle: activePrayer.verseRef,
+                          verseRef: activePrayer.verseRef,
+                          fullText: buildFavoriteFullText(activePrayer),
+                          imageUrl: activePrayer.imageUrl,
+                        })
+                      }
+                      aria-label={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+                        fav
+                          ? 'bg-[#22402C] text-[#E8CFA1]'
+                          : 'bg-[#F4EFE4] text-[#2E261E] hover:bg-[#EAE4D9]'
+                      }`}
+                    >
+                      <Heart className={`w-5 h-5 ${fav ? 'fill-[#E8CFA1]' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSharePrayer(activePrayer)}
+                      aria-label="Compartilhar oração"
+                      className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#2E261E] hover:bg-[#EAE4D9] flex items-center justify-center transition-colors"
+                    >
+                      <Share2 className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeDetail}
+                      aria-label="Fechar oração"
+                      className="w-11 h-11 rounded-full bg-[#22402C] text-white hover:bg-[#193020] flex items-center justify-center transition-colors shadow-xs"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                  <div className="relative h-48 sm:h-64 w-full overflow-hidden bg-[#22402C]">
+                    <ResilientImage
+                      src={activePrayer.imageUrl}
+                      alt={activePrayer.title}
+                      className="w-full h-full object-cover opacity-90"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#16271C]/90 via-black/35 to-transparent" />
+                    <div className="absolute bottom-5 left-5 right-5 sm:left-6 sm:right-6 text-white">
+                      <p className="text-xs font-medium text-[#E8CFA1] mb-1">
+                        {activePrayer.subtitle}
+                      </p>
+                      <h2 className="font-serif text-2xl sm:text-3xl font-semibold leading-tight">
+                        {activePrayer.title}
+                      </h2>
+                    </div>
+                  </div>
+
+                  <div className="p-5 sm:p-8 space-y-6">
+                    {activePrayer.source === 'app-situational' && (
+                      <div className="rounded-2xl bg-[#FDF9F0] border border-[#E5D7B8] px-4 py-3 text-xs text-[#6B4F23] font-medium leading-relaxed">
+                        Orientação do aplicativo · Oração complementar para situações do dia a dia (não faz parte do texto original do e-book).
+                      </div>
+                    )}
+
+                    <AudioPlayerBar
+                      key={activePrayer.id}
+                      textToRead={prayerFullText}
+                      title={activePrayer.title}
+                    />
+
+                    <div className="rounded-2xl bg-[#F4EFE4] border border-[#E7DFCE] p-5 text-center">
+                      <p className="font-serif italic text-lg sm:text-xl text-[#2E261E] leading-relaxed">
+                        {activePrayer.verseText}
+                      </p>
+                      <p className="text-xs font-medium text-[#6B655D] mt-1.5">
+                        {activePrayer.verseRef}
+                      </p>
+                    </div>
+
+                    <div className="space-y-4 text-base sm:text-[17px] text-[#2E261E] leading-[1.75]">
+                      {activePrayer.body.map((paragraph, idx) => (
+                        <p key={idx}>{paragraph}</p>
+                      ))}
+                    </div>
+
+                    {activePrayer.practicalStep && (
+                      <div className="rounded-2xl bg-[#FDF9F0] border border-[#E5D7B8] p-5 space-y-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#6B4F23]">
+                          Passo prático — orientação do aplicativo
+                        </p>
+                        <p className="text-sm sm:text-base text-[#2E261E] leading-relaxed">
+                          {activePrayer.practicalStep}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="pt-4 border-t border-[#EAE4D9]">
+                      <button
+                        type="button"
+                        onClick={() => handleSharePrayer(activePrayer)}
+                        className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all shadow-md active:scale-[0.98]"
+                      >
+                        <Share2 className="w-4 h-4" />
+                        <span>Compartilhar Oração</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+      </PortalSheet>
     </div>
   );
 };

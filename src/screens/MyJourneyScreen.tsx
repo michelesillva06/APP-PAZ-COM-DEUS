@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { DiscreteCrossIcon } from '../components/BrandIcons';
+import { PortalSheet } from '../components/PortalSheet';
 import { ProgressRing } from '../components/ProgressRing';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ResilientImage } from '../components/ResilientImage';
@@ -386,68 +387,70 @@ export const MyJourneyScreen: React.FC<MyJourneyScreenProps> = ({
         </div>
       </section>
 
-      {showEraseModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="erase-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 animate-fade-in"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-[#FAF8F4] border border-[#EAE4D9] p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#FDF2F2] border border-[#F2D0CD] text-[#9E352B] flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <h2
-                  id="erase-modal-title"
-                  className="font-serif text-2xl font-semibold text-[#2E261E] leading-tight"
-                >
-                  Apagar dados deste aparelho?
-                </h2>
+      <PortalSheet
+        open={showEraseModal}
+        onClose={() => {
+          if (!erasing) setShowEraseModal(false);
+        }}
+        variant="dialog"
+        maxWidthClass="sm:max-w-md"
+        ariaLabelledBy="erase-modal-title"
+        closeOnBackdrop={!erasing}
+      >
+        <div className="p-6 space-y-4 overflow-y-auto overscroll-contain">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#FDF2F2] border border-[#F2D0CD] text-[#9E352B] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <button
-                type="button"
-                disabled={erasing}
-                onClick={() => setShowEraseModal(false)}
-                aria-label="Fechar confirmação"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[#6B655D] hover:bg-[#EFECE4] shrink-0"
+              <h2
+                id="erase-modal-title"
+                className="font-serif text-2xl font-semibold text-[#2E261E] leading-tight"
               >
-                <X className="w-5 h-5" />
-              </button>
+                Apagar dados deste aparelho?
+              </h2>
             </div>
+            <button
+              type="button"
+              disabled={erasing}
+              onClick={() => setShowEraseModal(false)}
+              aria-label="Fechar confirmação"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[#6B655D] hover:bg-[#EFECE4] shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-            <p className="text-sm text-[#6B655D] leading-relaxed">
-              Esta ação removerá sua conta local, o progresso dos 21 dias, exercícios marcados, favoritos, preferências de lembrete e o cache de áudio deste dispositivo. O aplicativo voltará para a tela inicial de liberação de acesso.
-            </p>
+          <p className="text-sm text-[#6B655D] leading-relaxed">
+            Esta ação removerá sua conta local, o progresso dos 21 dias, exercícios marcados, favoritos, preferências de lembrete e o cache de áudio deste dispositivo. O aplicativo voltará para a tela inicial de liberação de acesso.
+          </p>
 
-            <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={erasing}
-                onClick={() => setShowEraseModal(false)}
-                className="w-full sm:flex-1 h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-semibold transition-colors disabled:opacity-60"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={erasing}
-                onClick={() => {
-                  setErasing(true);
-                  storageService.clearAllLocalData();
-                  setShowEraseModal(false);
-                  onSignOut();
-                }}
-                className="w-full sm:flex-1 h-11 rounded-full bg-[#9E352B] hover:bg-[#822A21] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>{erasing ? 'Apagando...' : 'Apagar tudo'}</span>
-              </button>
-            </div>
+          <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 pt-2">
+            <button
+              type="button"
+              disabled={erasing}
+              onClick={() => setShowEraseModal(false)}
+              className="w-full sm:flex-1 h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-semibold transition-colors disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={erasing}
+              onClick={() => {
+                setErasing(true);
+                storageService.clearAllLocalData();
+                setShowEraseModal(false);
+                onSignOut();
+              }}
+              className="w-full sm:flex-1 h-11 rounded-full bg-[#9E352B] hover:bg-[#822A21] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>{erasing ? 'Apagando...' : 'Apagar tudo'}</span>
+            </button>
           </div>
         </div>
-      )}
+      </PortalSheet>
       <footer className="pt-2 pb-1 text-center">
         <p className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#7D756B]">
           <DiscreteCrossIcon className="w-3 h-3 text-[#C59B52]" />

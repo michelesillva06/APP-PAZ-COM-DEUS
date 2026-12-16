@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { AudioPlayerBar } from '../components/AudioPlayerBar';
+import { PortalSheet } from '../components/PortalSheet';
 import { ResilientImage } from '../components/ResilientImage';
 import { DAILY_PRACTICAL_EXERCISES } from '../data/appCompanionContent';
 import { ASSETS } from '../data/content';
@@ -400,105 +401,120 @@ export const JourneyScreen: React.FC<JourneyScreenProps> = ({
           ].join('. ');
 
           return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4">
-              <div className="w-full max-w-3xl rounded-3xl bg-[#FAF8F4] border border-[#E5DEC9] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-in">
-                {/* Modal Header */}
-                <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 bg-white border-b border-[#EAE4D9]">
-                  <span className="text-xs font-semibold text-[#22402C] tabular-nums">
+            <PortalSheet
+              open
+              onClose={() => setSelectedItem(null)}
+              variant="reader"
+              maxWidthClass="sm:max-w-3xl"
+            >
+              {/* Sticky Modal Header */}
+              <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 bg-white border-b border-[#EAE4D9]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(null)}
+                    aria-label="Voltar para Leitura"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 -ml-1 rounded-full text-xs sm:text-sm font-semibold text-[#22402C] hover:bg-[#F4EFE4] transition-colors shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span className="hidden xs:inline sm:inline">Voltar</span>
+                  </button>
+                  <span className="text-xs font-semibold text-[#6B655D] tabular-nums truncate">
                     {selectedItem.type === 'day'
                       ? `Dia ${selectedItem.dayNumber} de 21`
                       : selectedItem.type === 'intro'
                       ? 'Introdução'
                       : 'Encerramento'}
                   </span>
-
-                  <div className="flex items-center gap-1.5 sm:gap-2">
-                    {/* Font Size Adjuster */}
-                    <div className="flex items-center bg-[#F4EFE4] rounded-full p-1 gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setFontSize('sm')}
-                        className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-semibold transition-colors ${
-                          fontSize === 'sm' ? 'bg-[#22402C] text-white' : 'text-[#6B655D]'
-                        }`}
-                        title="Fonte menor"
-                      >
-                        A-
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFontSize('base')}
-                        className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-semibold transition-colors ${
-                          fontSize === 'base' ? 'bg-[#22402C] text-white' : 'text-[#6B655D]'
-                        }`}
-                        title="Fonte normal"
-                      >
-                        A
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFontSize('lg')}
-                        className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-semibold transition-colors ${
-                          fontSize === 'lg' ? 'bg-[#22402C] text-white' : 'text-[#6B655D]'
-                        }`}
-                        title="Fonte maior"
-                      >
-                        A+
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onToggleFavorite({
-                          id: selectedItem.id,
-                          type: 'devotional',
-                          title: selectedItem.title,
-                          subtitle:
-                            selectedItem.bibleRef ||
-                            selectedItem.subtitle ||
-                            'Encontrando a Paz com Deus',
-                          verseRef: selectedItem.bibleRef,
-                          fullText: selectedItem.heartQuote,
-                          imageUrl: selectedItem.imageUrl,
-                        })
-                      }
-                      aria-label={fav ? 'Remover favorito' : 'Favoritar'}
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 ${
-                        fav
-                          ? 'bg-[#22402C] text-[#E8CFA1]'
-                          : 'bg-[#F4EFE4] text-[#6B655D] hover:bg-[#EAE4D9]'
-                      }`}
-                    >
-                      <Heart
-                        className={`w-5 h-5 transition-transform ${
-                          fav ? 'fill-[#E8CFA1] scale-110' : ''
-                        }`}
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleShare(selectedItem)}
-                      aria-label="Compartilhar"
-                      className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#6B655D] hover:bg-[#EAE4D9] flex items-center justify-center transition-colors"
-                    >
-                      <Share2 className="w-5 h-5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedItem(null)}
-                      aria-label="Fechar leitura"
-                      className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#6B655D] hover:bg-[#EAE4D9] flex items-center justify-center transition-colors"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
                 </div>
 
-                {/* Modal Body (Scrollable) */}
-                <div className="p-5 sm:p-8 overflow-y-auto space-y-6 flex-1">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  {/* Font Size Adjuster */}
+                  <div className="flex items-center bg-[#F4EFE4] rounded-full p-1 gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setFontSize('sm')}
+                      className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-semibold transition-colors ${
+                        fontSize === 'sm' ? 'bg-[#22402C] text-white' : 'text-[#6B655D]'
+                      }`}
+                      title="Fonte menor"
+                    >
+                      A-
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFontSize('base')}
+                      className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-semibold transition-colors ${
+                        fontSize === 'base' ? 'bg-[#22402C] text-white' : 'text-[#6B655D]'
+                      }`}
+                      title="Fonte normal"
+                    >
+                      A
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFontSize('lg')}
+                      className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-semibold transition-colors ${
+                        fontSize === 'lg' ? 'bg-[#22402C] text-white' : 'text-[#6B655D]'
+                      }`}
+                      title="Fonte maior"
+                    >
+                      A+
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onToggleFavorite({
+                        id: selectedItem.id,
+                        type: 'devotional',
+                        title: selectedItem.title,
+                        subtitle:
+                          selectedItem.bibleRef ||
+                          selectedItem.subtitle ||
+                          'Encontrando a Paz com Deus',
+                        verseRef: selectedItem.bibleRef,
+                        fullText: selectedItem.heartQuote,
+                        imageUrl: selectedItem.imageUrl,
+                      })
+                    }
+                    aria-label={fav ? 'Remover favorito' : 'Favoritar'}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+                      fav
+                        ? 'bg-[#22402C] text-[#E8CFA1]'
+                        : 'bg-[#F4EFE4] text-[#6B655D] hover:bg-[#EAE4D9]'
+                    }`}
+                  >
+                    <Heart
+                      className={`w-5 h-5 transition-transform ${
+                        fav ? 'fill-[#E8CFA1] scale-110' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleShare(selectedItem)}
+                    aria-label="Compartilhar"
+                    className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#6B655D] hover:bg-[#EAE4D9] flex items-center justify-center transition-colors"
+                  >
+                    <Share2 className="w-5 h-5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(null)}
+                    aria-label="Fechar leitura"
+                    className="w-11 h-11 rounded-full bg-[#22402C] text-white hover:bg-[#193020] flex items-center justify-center transition-colors shadow-xs"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Body (Scrollable internally only) */}
+              <div className="p-5 sm:p-8 overflow-y-auto overscroll-contain space-y-6 flex-1 min-h-0">
                   <div>
                     {selectedItem.subtitle && (
                       <p className="text-xs font-medium text-[#8E6928] mb-1">
@@ -711,8 +727,7 @@ export const JourneyScreen: React.FC<JourneyScreenProps> = ({
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
+            </PortalSheet>
           );
         })()}
     </div>
