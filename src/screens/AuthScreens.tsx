@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Bell,
   CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
   Sparkles,
   User,
+  UserPlus,
 } from 'lucide-react';
 import { DoveEmblem } from '../components/BrandIcons';
 import { ASSETS } from '../data/content';
@@ -31,6 +34,11 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
   hasLocalAccount,
   onAuthenticated,
 }) => {
+  const [viewMode, setViewMode] = useState<'login' | 'register'>(() => {
+    if (mode === 'register' || !hasLocalAccount) return 'register';
+    return 'login';
+  });
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +49,6 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
 
   // Forgot / local password reset
   const [forgotMode, setForgotMode] = useState(false);
-  const [resetDone, setResetDone] = useState(false);
 
   // Post-signup welcome + reminder invitation step
   const [pendingAuth, setPendingAuth] = useState<{
@@ -54,16 +61,36 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateEmailNotice, setDuplicateEmailNotice] = useState(false);
 
-  const effectiveMode: 'login' | 'register' =
-    mode === 'login' || (mode === 'splash' && hasLocalAccount)
-      ? 'login'
-      : mode === 'register' || !hasLocalAccount
-      ? 'register'
-      : 'login';
+  useEffect(() => {
+    if (!hasLocalAccount) {
+      setViewMode('register');
+      setForgotMode(false);
+    } else if (mode === 'login') {
+      setViewMode('login');
+    }
+  }, [mode, hasLocalAccount]);
 
   const resetFeedback = () => {
     setError(null);
+    setDuplicateEmailNotice(false);
+  };
+
+  const goToRegister = () => {
+    setViewMode('register');
+    setForgotMode(false);
+    setPassword('');
+    setConfirmPassword('');
+    resetFeedback();
+  };
+
+  const goToLogin = (openForgot = false) => {
+    setViewMode('login');
+    setForgotMode(openForgot);
+    setPassword('');
+    setConfirmPassword('');
+    resetFeedback();
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -123,7 +150,15 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
         setPendingAuth({ user: result.user, access: result.access });
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Não foi possível liberar seu acesso.');
+      const code = (err as { code?: string })?.code;
+      if (code === 'EMAIL_ALREADY_EXISTS') {
+        setDuplicateEmailNotice(true);
+        setError(
+          'Este e-mail já tem acesso neste aparelho. Entre com sua senha ou toque em “Esqueci minha senha” para redefinir.'
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Não foi possível liberar seu acesso.');
+      }
     } finally {
       setLoading(false);
     }
@@ -146,10 +181,8 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
     }
     setLoading(true);
     try {
-      await storageService.resetLocalPassword(email.trim(), password);
-      setResetDone(true);
-      setPassword('');
-      setConfirmPassword('');
+      const { user, access } = await storageService.resetLocalPassword(email.trim(), password);
+      onAuthenticated(user, access);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Não foi possível redefinir a senha.');
     } finally {
@@ -329,149 +362,133 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 </div>
               </div>
             </div>
-          ) : effectiveMode === 'login' && forgotMode ? (
+          ) : viewMode === 'login' && forgotMode ? (
             <>
               <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
                 Redefinir senha
               </h1>
               <p className="text-sm text-[#6B655D] mt-1 leading-relaxed">
-                Informe o e-mail cadastrado neste aparelho e crie uma nova senha de acesso.
+                Informe o e-mail cadastrado neste aparelho e crie uma nova senha para entrar imediatamente.
               </p>
 
-              {resetDone ? (
-                <div className="mt-6 space-y-4">
-                  <div className="rounded-2xl bg-[#E8F0E8] border border-[#C6DAC7] p-4 flex items-start gap-3">
-                    <CheckCircle2 className="w-5 h-5 text-[#22402C] shrink-0 mt-0.5" />
-                    <div className="text-sm text-[#22402C]">
-                      <p className="font-semibold">Senha atualizada com sucesso!</p>
-                      <p className="text-xs mt-1 leading-relaxed">
-                        Agora você já pode entrar na sua conta usando sua nova senha.
-                      </p>
-                    </div>
+              <form onSubmit={handleResetPasswordSubmit} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    E-mail cadastrado
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="forgot-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="seu@email.com"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotMode(false);
-                      setResetDone(false);
-                      resetFeedback();
-                    }}
-                    className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors"
-                  >
-                    Voltar para entrar
-                  </button>
                 </div>
-              ) : (
-                <form onSubmit={handleResetPasswordSubmit} className="mt-6 space-y-4">
-                  <div>
-                    <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                      E-mail cadastrado
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="forgot-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="seu@email.com"
-                        className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                      />
-                    </div>
+
+                <div>
+                  <label htmlFor="forgot-new-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Nova senha
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="forgot-new-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
+                </div>
 
-                  <div>
-                    <label htmlFor="forgot-new-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                      Nova senha
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="forgot-new-password"
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Mínimo 6 caracteres"
-                        className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                <div>
+                  <label htmlFor="forgot-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                    Confirmar nova senha
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="forgot-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repita a nova senha"
+                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      aria-label={showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
+                </div>
 
-                  <div>
-                    <label htmlFor="forgot-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                      Confirmar nova senha
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="forgot-confirm-password"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Repita a nova senha"
-                        className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword((v) => !v)}
-                        aria-label={showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
-                      >
-                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {error && (
-                    <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
-                      {error}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                {error && (
+                  <div
+                    role="alert"
+                    className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3.5 py-2.5 space-y-2"
                   >
-                    {loading ? 'Salvando...' : 'Salvar nova senha'}
-                  </button>
+                    <p>{error}</p>
+                    <button
+                      type="button"
+                      onClick={goToRegister}
+                      className="inline-flex items-center gap-1.5 font-semibold text-[#22402C] underline"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Criar meu acesso agora</span>
+                    </button>
+                  </div>
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotMode(false);
-                      setPassword('');
-                      setConfirmPassword('');
-                      resetFeedback();
-                    }}
-                    className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium transition-colors"
-                  >
-                    Voltar para entrar
-                  </button>
-                </form>
-              )}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                >
+                  {loading ? 'Salvando...' : 'Salvar nova senha e entrar'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => goToLogin(false)}
+                  className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium transition-colors"
+                >
+                  Voltar para entrar
+                </button>
+              </form>
             </>
-          ) : effectiveMode === 'login' ? (
+          ) : viewMode === 'login' ? (
             <>
               <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
                 Bem-vinda de volta
               </h1>
-              <p className="text-sm text-[#6B655D] mt-1">
-                Entre com seu e-mail e senha para continuar sua jornada de 21 dias.
+              <p className="text-sm text-[#6B655D] mt-1 leading-relaxed">
+                Use o mesmo e-mail da compra. Se é sua primeira vez neste aparelho, toque em Criar meu acesso.
               </p>
 
               <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
                 <div>
                   <label htmlFor="login-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    E-mail
+                    E-mail da compra
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -525,13 +542,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                   </label>
                   <button
                     type="button"
-                    onClick={() => {
-                      setForgotMode(true);
-                      setResetDone(false);
-                      setPassword('');
-                      setConfirmPassword('');
-                      resetFeedback();
-                    }}
+                    onClick={() => goToLogin(true)}
                     className="font-medium text-[#22402C] hover:underline py-1.5"
                   >
                     Esqueci minha senha
@@ -539,7 +550,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 </div>
 
                 {error && (
-                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
+                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3.5 py-2.5 leading-relaxed">
                     {error}
                   </p>
                 )}
@@ -547,11 +558,22 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-sm transition-colors disabled:opacity-60"
                 >
                   {loading ? 'Entrando...' : 'Entrar'}
                 </button>
               </form>
+
+              <div className="mt-4 pt-4 border-t border-[#EFEAE0]">
+                <button
+                  type="button"
+                  onClick={goToRegister}
+                  className="w-full min-h-[50px] px-4 py-3 rounded-full border-2 border-[#22402C] bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#22402C] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-2xs"
+                >
+                  <UserPlus className="w-4 h-4 shrink-0" />
+                  <span>Primeira vez aqui? Criar meu acesso</span>
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -562,7 +584,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 Seu acesso ao aplicativo Encontrando a Paz com Deus acabou de ser liberado.
               </p>
               <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
-                Para começar sua jornada, informe seu nome, o mesmo e-mail usado na compra, crie sua senha e toque em “Liberar meu acesso”.
+                Para começar sua jornada neste aparelho, informe seu nome, o mesmo e-mail usado na compra, crie sua senha e toque em “Liberar meu acesso”.
               </p>
 
               <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-4">
@@ -655,19 +677,58 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
                 </div>
 
                 {error && (
-                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3 py-2">
-                    {error}
-                  </p>
+                  <div
+                    role="alert"
+                    className={`rounded-2xl px-4 py-3 text-xs space-y-3 leading-relaxed ${
+                      duplicateEmailNotice
+                        ? 'bg-[#FDF6E8] border border-[#E5D7B8] text-[#5B421C]'
+                        : 'bg-[#FDF2F2] border border-[#F2D0CD] text-[#9E352B]'
+                    }`}
+                  >
+                    <p className="font-medium">{error}</p>
+                    {duplicateEmailNotice && (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <button
+                          type="button"
+                          onClick={() => goToLogin(false)}
+                          className="flex-1 h-10 px-3 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <ArrowRight className="w-3.5 h-3.5" />
+                          <span>Ir para entrada</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => goToLogin(true)}
+                          className="flex-1 h-10 px-3 rounded-full border border-[#C7B48A] bg-white hover:bg-[#FAF8F4] text-[#2E261E] font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>Esqueci minha senha</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-sm transition-colors disabled:opacity-60"
                 >
                   {loading ? 'Liberando...' : 'Liberar meu acesso'}
                 </button>
               </form>
+
+              {hasLocalAccount && (
+                <div className="mt-4 pt-4 border-t border-[#EFEAE0]">
+                  <button
+                    type="button"
+                    onClick={() => goToLogin(false)}
+                    className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] font-medium text-sm transition-colors"
+                  >
+                    Já tenho acesso · Ir para entrada
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

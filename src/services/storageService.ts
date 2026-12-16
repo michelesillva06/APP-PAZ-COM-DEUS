@@ -229,25 +229,31 @@ export const storageService = {
     const cleanedEmail = email.trim().toLowerCase();
     const credRaw = window.localStorage.getItem(`${LOCAL_AUTH_CRED_KEY}:${cleanedEmail}`);
     if (!credRaw) {
-      throw new Error('E-mail não cadastrado neste aparelho.');
+      throw new Error(
+        'E-mail ainda não cadastrado neste aparelho. Se é sua primeira vez aqui, toque em “Criar meu acesso”.'
+      );
     }
 
     const { salt, passwordHash } = JSON.parse(credRaw) as { salt: string; passwordHash: string };
     const computedHash = await hashPassword(password, salt);
     if (computedHash !== passwordHash) {
-      throw new Error('E-mail ou senha incorretos.');
+      throw new Error(
+        'Senha incorreta para este e-mail. Tente novamente ou toque em “Esqueci minha senha”.'
+      );
     }
 
     const profileRaw = window.localStorage.getItem(`${LOCAL_USER_KEY}:${cleanedEmail}`);
     if (!profileRaw) {
-      throw new Error('Perfil de usuário não encontrado.');
+      throw new Error('Perfil de usuário não encontrado neste aparelho.');
     }
 
     const profile = JSON.parse(profileRaw) as UserProfile;
     const serialized = JSON.stringify(profile);
     if (keepSignedIn) {
+      window.sessionStorage.removeItem(LOCAL_USER_KEY);
       window.localStorage.setItem(LOCAL_USER_KEY, serialized);
     } else {
+      window.localStorage.removeItem(LOCAL_USER_KEY);
       window.sessionStorage.setItem(LOCAL_USER_KEY, serialized);
     }
 
@@ -290,6 +296,15 @@ export const storageService = {
 
     // Local registration with secure salted hash (never storing plain text password)
     const cleanedEmail = input.email.trim().toLowerCase();
+    const existingCred = window.localStorage.getItem(`${LOCAL_AUTH_CRED_KEY}:${cleanedEmail}`);
+    if (existingCred) {
+      const duplicateErr = new Error(
+        'Este e-mail já tem acesso neste aparelho. Entre com sua senha ou toque em “Esqueci minha senha” para redefinir.'
+      ) as Error & { code?: string };
+      duplicateErr.code = 'EMAIL_ALREADY_EXISTS';
+      throw duplicateErr;
+    }
+
     const salt = generateSalt();
     const passwordHash = await hashPassword(input.password, salt);
 
@@ -310,6 +325,7 @@ export const storageService = {
       createdAt: new Date().toISOString(),
     };
 
+    window.sessionStorage.removeItem(LOCAL_USER_KEY);
     window.localStorage.setItem(`${LOCAL_USER_KEY}:${cleanedEmail}`, JSON.stringify(profile));
     window.localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(profile));
 
@@ -331,7 +347,10 @@ export const storageService = {
     return false;
   },
 
-  async resetLocalPassword(email: string, newPassword: string): Promise<void> {
+  async resetLocalPassword(
+    email: string,
+    newPassword: string
+  ): Promise<{ user: UserProfile; access: UserAccessStatus }> {
     if (typeof window === 'undefined') {
       throw new Error('Armazenamento local indisponível.');
     }
@@ -339,11 +358,40 @@ export const storageService = {
     const credKey = `${LOCAL_AUTH_CRED_KEY}:${cleanedEmail}`;
     const credRaw = window.localStorage.getItem(credKey);
     if (!credRaw) {
-      throw new Error('E-mail não encontrado neste aparelho. Verifique o e-mail usado na compra.');
+      throw new Error(
+        'E-mail não encontrado neste aparelho. Se é sua primeira vez aqui, toque em “Criar meu acesso”.'
+      );
     }
     const salt = generateSalt();
     const passwordHash = await hashPassword(newPassword, salt);
     window.localStorage.setItem(credKey, JSON.stringify({ salt, passwordHash }));
+
+    const profileRaw = window.localStorage.getItem(`${LOCAL_USER_KEY}:${cleanedEmail}`);
+    const profile: UserProfile = profileRaw
+      ? (JSON.parse(profileRaw) as UserProfile)
+      : {
+          id: `local-${cleanedEmail}`,
+          name: cleanedEmail.split('@')[0] || 'Amiga',
+          email: cleanedEmail,
+          avatarUrl: '',
+          spiritualGoal: 'Encontrando a Paz com Deus — Jornada de 21 dias',
+          dailyReminderTime: '07:00',
+          preferredVoice: 'Charon',
+          lastScreen: 'home',
+          createdAt: new Date().toISOString(),
+        };
+
+    const serialized = JSON.stringify(profile);
+    window.localStorage.setItem(`${LOCAL_USER_KEY}:${cleanedEmail}`, serialized);
+    if (getKeepSignedInPreference()) {
+      window.sessionStorage.removeItem(LOCAL_USER_KEY);
+      window.localStorage.setItem(LOCAL_USER_KEY, serialized);
+    } else {
+      window.localStorage.removeItem(LOCAL_USER_KEY);
+      window.sessionStorage.setItem(LOCAL_USER_KEY, serialized);
+    }
+
+    return { user: profile, access: { hasAccess: true, source: 'activation_code' } };
   },
 
   async sendPasswordReset(_email: string): Promise<void> {
