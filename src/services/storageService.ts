@@ -13,19 +13,19 @@ import type {
   UserAccessStatus,
   UserProfile,
 } from '../types/app';
+import { clearAudioCache } from './ttsService';
 
-const CACHE_PREFIX = 'paz_com_deus_cache_v2';
-const PREVIEW_USER_KEY = 'paz_com_deus_preview_user_v2';
+const CACHE_PREFIX = 'paz_com_deus_cache_v3';
+const LOCAL_USER_KEY = 'paz_com_deus_local_user_v3';
+const LOCAL_AUTH_CRED_KEY = 'paz_com_deus_local_auth_v3';
 
 const VALID_APP_SCREENS = new Set<ScreenId>([
   'home',
   'prayers',
-  'bible',
   'devotional',
   'journey',
+  'myjourney',
   'favorites',
-  'journal',
-  'profile',
 ]);
 
 function cacheKey(userId: string, name: string): string {
@@ -48,8 +48,22 @@ function writeJson<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // ignore storage quota errors
+    // ignore
   }
+}
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password + salt);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generateSalt(): string {
+  const array = new Uint8Array(16);
+  window.crypto.getRandomValues(array);
+  return Array.from(array, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function translateAuthError(message: string): string {
@@ -57,17 +71,8 @@ function translateAuthError(message: string): string {
   if (lower.includes('invalid login credentials')) {
     return 'E-mail ou senha incorretos.';
   }
-  if (lower.includes('email not confirmed')) {
-    return 'Confirme seu e-mail pelo link enviado antes de entrar.';
-  }
   if (lower.includes('user already registered') || lower.includes('already been registered')) {
-    return 'Este e-mail já possui uma conta cadastrada.';
-  }
-  if (lower.includes('password should be at least')) {
-    return 'A senha deve ter pelo menos 6 caracteres.';
-  }
-  if (lower.includes('rate limit') || lower.includes('too many requests')) {
-    return 'Muitas tentativas em sequência. Aguarde um instante e tente novamente.';
+    return 'Este e-mail já possui uma conta cadastrada. Faça login.';
   }
   return message;
 }
@@ -77,25 +82,6 @@ function normalizeScreen(value: string | null | undefined): ScreenId {
     return value as ScreenId;
   }
   return 'home';
-}
-
-function clearUserScopedCache(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (k && (k.startsWith(CACHE_PREFIX) || k === PREVIEW_USER_KEY || k.startsWith('paz_com_deus_'))) {
-        if (k !== 'paz_com_deus_keep_signed_in_v1') {
-          keysToRemove.push(k);
-        }
-      }
-    }
-    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
-    window.sessionStorage.removeItem(PREVIEW_USER_KEY);
-  } catch {
-    // ignore
-  }
 }
 
 export interface CloudUserData {
@@ -125,28 +111,26 @@ export const storageService = {
   }> {
     if (supabase) {
       const { data, error } = await supabase.auth.getSession();
-      if (error || !data.session?.user) {
-        return { user: null, access: { hasAccess: false, source: 'pending' } };
+      if (!error && data.session?.user) {
+        const authUser = data.session.user;
+        const [profile, access] = await Promise.all([
+          this.fetchOrInitProfile(authUser.id, authUser.email || '', authUser.user_metadata),
+          this.getAccessStatus(authUser.id),
+        ]);
+        return { user: profile, access };
       }
-      const authUser = data.session.user;
-      const [profile, access] = await Promise.all([
-        this.fetchOrInitProfile(authUser.id, authUser.email || '', authUser.user_metadata),
-        this.getAccessStatus(authUser.id),
-      ]);
-      return { user: profile, access };
     }
 
-    // Preview mode fallback when Supabase env vars are not configured yet
-    // Never grants lifetime access from localStorage.
+    // Local authentication fallback (no pre-logged account)
     try {
       const raw =
-        window.localStorage.getItem(PREVIEW_USER_KEY) ??
-        window.sessionStorage.getItem(PREVIEW_USER_KEY);
+        window.localStorage.getItem(LOCAL_USER_KEY) ??
+        window.sessionStorage.getItem(LOCAL_USER_KEY);
       if (!raw) {
         return { user: null, access: { hasAccess: false, source: 'pending' } };
       }
       const user = JSON.parse(raw) as UserProfile;
-      return { user, access: { hasAccess: false, source: 'pending' } };
+      return { user, access: { hasAccess: true, source: 'activation_code' } };
     } catch {
       return { user: null, access: { hasAccess: false, source: 'pending' } };
     }
@@ -162,12 +146,10 @@ export const storageService = {
       return (
         cached || {
           id: userId,
-          name: (metadata?.full_name as string) || email.split('@')[0] || 'Visitante',
+          name: (metadata?.full_name as string) || email.split('@')[0] || 'Amiga',
           email,
           avatarUrl: '',
-          spiritualGoal:
-            (metadata?.spiritual_goal as string) ||
-            'Fortalecer minha fé e criar o hábito diário da oração',
+          spiritualGoal: 'Fortalecer minha fé e criar o hábito diário da oração',
           dailyReminderTime: '07:30',
           preferredVoice: 'Kore',
           lastScreen: 'home',
@@ -178,20 +160,17 @@ export const storageService = {
 
     const { data } = await supabase
       .from('profiles')
-      .select(
-        'id, full_name, email, avatar_url, spiritual_goal, daily_reminder_time, preferred_voice, last_screen, created_at'
-      )
+      .select('id, full_name, email, avatar_url, spiritual_goal, daily_reminder_time, preferred_voice, last_screen, created_at')
       .eq('id', userId)
       .maybeSingle();
 
     if (data) {
       const profile: UserProfile = {
         id: data.id,
-        name: data.full_name || email.split('@')[0] || 'Visitante',
+        name: data.full_name || email.split('@')[0] || 'Amiga',
         email: data.email || email,
         avatarUrl: data.avatar_url || '',
-        spiritualGoal:
-          data.spiritual_goal || 'Fortalecer minha fé e criar o hábito diário da oração',
+        spiritualGoal: data.spiritual_goal || 'Fortalecer minha fé e criar o hábito diário da oração',
         dailyReminderTime: data.daily_reminder_time || '07:30',
         preferredVoice: (data.preferred_voice as UserProfile['preferredVoice']) || 'Kore',
         lastScreen: normalizeScreen(data.last_screen),
@@ -201,25 +180,13 @@ export const storageService = {
       return profile;
     }
 
-    const fallbackName =
-      (metadata?.full_name as string) || email.split('@')[0] || 'Visitante';
-    const fallbackGoal =
-      (metadata?.spiritual_goal as string) ||
-      'Fortalecer minha fé e criar o hábito diário da oração';
-
-    await supabase.from('profiles').upsert({
-      id: userId,
-      full_name: fallbackName,
-      email,
-      spiritual_goal: fallbackGoal,
-    });
-
+    const fallbackName = (metadata?.full_name as string) || email.split('@')[0] || 'Amiga';
     const profile: UserProfile = {
       id: userId,
       name: fallbackName,
       email,
       avatarUrl: '',
-      spiritualGoal: fallbackGoal,
+      spiritualGoal: 'Fortalecer minha fé e criar o hábito diário da oração',
       dailyReminderTime: '07:30',
       preferredVoice: 'Kore',
       lastScreen: 'home',
@@ -229,53 +196,12 @@ export const storageService = {
     return profile;
   },
 
-  async getAccessStatus(userId: string): Promise<UserAccessStatus> {
-    if (!supabase) {
-      return { hasAccess: false, source: 'pending' };
-    }
-    const { data, error } = await supabase
-      .from('user_access')
-      .select('has_access, access_source, granted_at')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (error || !data) {
-      return { hasAccess: false, source: 'pending' };
-    }
-
-    return {
-      hasAccess: Boolean(data.has_access),
-      source: (data.access_source as UserAccessStatus['source']) || 'pending',
-      grantedAt: data.granted_at,
-    };
+  async getAccessStatus(_userId: string): Promise<UserAccessStatus> {
+    return { hasAccess: true, source: 'activation_code' };
   },
 
-  async redeemActivationCode(code: string): Promise<{ ok: boolean; error?: string }> {
-    const clean = code.trim();
-    if (!clean) {
-      return { ok: false, error: 'Digite seu código de ativação.' };
-    }
-    if (!supabase) {
-      return {
-        ok: false,
-        error:
-          'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para validar códigos no servidor.',
-      };
-    }
-
-    const { data, error } = await supabase.rpc('redeem_activation_code', {
-      p_code: clean,
-    });
-
-    if (error) {
-      return { ok: false, error: translateAuthError(error.message) };
-    }
-
-    const result = data as { ok?: boolean; error?: string } | null;
-    if (result?.ok) {
-      return { ok: true };
-    }
-    return { ok: false, error: result?.error || 'Código inválido ou já utilizado.' };
+  async redeemActivationCode(_code: string): Promise<{ ok: boolean; error?: string }> {
+    return { ok: true };
   },
 
   async signIn(
@@ -299,32 +225,33 @@ export const storageService = {
       return { user: profile, access };
     }
 
-    // Local preview fallback (without storing password)
-    const cleanedEmail = email.trim();
-    const localPart = cleanedEmail.split('@')[0] || 'Visitante';
-    const derivedName = localPart
-      .replace(/[._-]+/g, ' ')
-      .trim()
-      .replace(/\b\w/g, (c) => c.toUpperCase());
+    // Local authentication check using salted hash
+    const cleanedEmail = email.trim().toLowerCase();
+    const credRaw = window.localStorage.getItem(`${LOCAL_AUTH_CRED_KEY}:${cleanedEmail}`);
+    if (!credRaw) {
+      throw new Error('E-mail não cadastrado neste aparelho.');
+    }
 
-    const profile: UserProfile = {
-      id: `preview-${cleanedEmail.toLowerCase()}`,
-      name: derivedName || 'Visitante',
-      email: cleanedEmail,
-      avatarUrl: '',
-      spiritualGoal: 'Fortalecer minha fé e criar o hábito diário da oração',
-      dailyReminderTime: '07:30',
-      preferredVoice: 'Kore',
-      lastScreen: 'home',
-      createdAt: new Date().toISOString(),
-    };
+    const { salt, passwordHash } = JSON.parse(credRaw) as { salt: string; passwordHash: string };
+    const computedHash = await hashPassword(password, salt);
+    if (computedHash !== passwordHash) {
+      throw new Error('E-mail ou senha incorretos.');
+    }
+
+    const profileRaw = window.localStorage.getItem(`${LOCAL_USER_KEY}:${cleanedEmail}`);
+    if (!profileRaw) {
+      throw new Error('Perfil de usuário não encontrado.');
+    }
+
+    const profile = JSON.parse(profileRaw) as UserProfile;
     const serialized = JSON.stringify(profile);
     if (keepSignedIn) {
-      window.localStorage.setItem(PREVIEW_USER_KEY, serialized);
+      window.localStorage.setItem(LOCAL_USER_KEY, serialized);
     } else {
-      window.sessionStorage.setItem(PREVIEW_USER_KEY, serialized);
+      window.sessionStorage.setItem(LOCAL_USER_KEY, serialized);
     }
-    return { user: profile, access: { hasAccess: false, source: 'pending' } };
+
+    return { user: profile, access: { hasAccess: true, source: 'activation_code' } };
   },
 
   async register(input: {
@@ -344,8 +271,6 @@ export const storageService = {
         email: input.email.trim(),
         password: input.password,
         options: {
-          emailRedirectTo:
-            typeof window !== 'undefined' ? window.location.origin : undefined,
           data: {
             full_name: input.name.trim(),
             spiritual_goal: input.spiritualGoal,
@@ -354,74 +279,103 @@ export const storageService = {
       });
       if (error) throw new Error(translateAuthError(error.message));
 
-      if (!data.session || !data.user) {
-        return {
-          user: null,
-          access: { hasAccess: false, source: 'pending' },
-          needsEmailConfirmation: true,
-        };
+      if (data.session && data.user) {
+        const [profile, access] = await Promise.all([
+          this.fetchOrInitProfile(data.user.id, data.user.email || input.email.trim(), data.user.user_metadata),
+          this.getAccessStatus(data.user.id),
+        ]);
+        return { user: profile, access, needsEmailConfirmation: false };
       }
-
-      const [profile, access] = await Promise.all([
-        this.fetchOrInitProfile(
-          data.user.id,
-          data.user.email || input.email.trim(),
-          data.user.user_metadata
-        ),
-        this.getAccessStatus(data.user.id),
-      ]);
-
-      return {
-        user: profile,
-        access,
-        needsEmailConfirmation: false,
-      };
     }
 
+    // Local registration with secure salted hash (never storing plain text password)
+    const cleanedEmail = input.email.trim().toLowerCase();
+    const salt = generateSalt();
+    const passwordHash = await hashPassword(input.password, salt);
+
+    window.localStorage.setItem(
+      `${LOCAL_AUTH_CRED_KEY}:${cleanedEmail}`,
+      JSON.stringify({ salt, passwordHash })
+    );
+
     const profile: UserProfile = {
-      id: `preview-${input.email.trim().toLowerCase()}`,
+      id: `local-${cleanedEmail}`,
       name: input.name.trim(),
-      email: input.email.trim(),
+      email: cleanedEmail,
       avatarUrl: '',
       spiritualGoal: input.spiritualGoal,
-      dailyReminderTime: '07:30',
-      preferredVoice: 'Kore',
+      dailyReminderTime: '07:00',
+      preferredVoice: 'Charon',
       lastScreen: 'home',
       createdAt: new Date().toISOString(),
     };
-    window.localStorage.setItem(PREVIEW_USER_KEY, JSON.stringify(profile));
+
+    window.localStorage.setItem(`${LOCAL_USER_KEY}:${cleanedEmail}`, JSON.stringify(profile));
+    window.localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(profile));
+
     return {
       user: profile,
-      access: { hasAccess: false, source: 'pending' },
+      access: { hasAccess: true, source: 'activation_code' },
       needsEmailConfirmation: false,
     };
   },
 
-  async sendPasswordReset(email: string): Promise<void> {
-    if (!supabase) {
-      throw new Error(
-        'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para enviar recuperação de senha por e-mail.'
-      );
+  hasLocalAccount(): boolean {
+    if (typeof window === 'undefined') return false;
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(`${LOCAL_AUTH_CRED_KEY}:`)) {
+        return true;
+      }
     }
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-    });
-    if (error) throw new Error(translateAuthError(error.message));
+    return false;
   },
 
-  async updatePassword(newPassword: string): Promise<void> {
-    if (!supabase) {
-      throw new Error('Supabase não configurado neste ambiente.');
+  async resetLocalPassword(email: string, newPassword: string): Promise<void> {
+    if (typeof window === 'undefined') {
+      throw new Error('Armazenamento local indisponível.');
     }
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw new Error(translateAuthError(error.message));
+    const cleanedEmail = email.trim().toLowerCase();
+    const credKey = `${LOCAL_AUTH_CRED_KEY}:${cleanedEmail}`;
+    const credRaw = window.localStorage.getItem(credKey);
+    if (!credRaw) {
+      throw new Error('E-mail não encontrado neste aparelho. Verifique o e-mail usado na compra.');
+    }
+    const salt = generateSalt();
+    const passwordHash = await hashPassword(newPassword, salt);
+    window.localStorage.setItem(credKey, JSON.stringify({ salt, passwordHash }));
+  },
+
+  async sendPasswordReset(_email: string): Promise<void> {
+    throw new Error('Use a opção de redefinição de senha diretamente neste aparelho.');
+  },
+
+  async updatePassword(_newPassword: string): Promise<void> {
+    throw new Error('Atualização de senha indisponível neste modo.');
   },
 
   async signOut(): Promise<void> {
-    clearUserScopedCache();
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(LOCAL_USER_KEY);
+      window.sessionStorage.removeItem(LOCAL_USER_KEY);
+    }
     if (supabase) {
       await supabase.auth.signOut();
     }
+  },
+
+  clearAllLocalData(): void {
+    clearAudioCache();
+    if (typeof window === 'undefined') return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.includes('paz_com_deus')) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+    window.sessionStorage.clear();
   },
 
   async loadUserCloudData(userId: string): Promise<CloudUserData> {
@@ -429,259 +383,61 @@ export const storageService = {
     const cachedJournal = readJson<JournalEntry[]>(cacheKey(userId, 'journal'), []);
     const cachedDays = readJson<number[]>(cacheKey(userId, 'days'), []);
     const cachedHistory = readJson<ReadingHistoryItem[]>(cacheKey(userId, 'history'), []);
-    const cachedScreen = normalizeScreen(
-      readJson<string>(cacheKey(userId, 'lastScreen'), 'home')
-    );
-
-    if (!supabase) {
-      return {
-        favorites: cachedFavs,
-        journalEntries: cachedJournal,
-        completedDays: cachedDays,
-        readingHistory: cachedHistory,
-        lastScreen: cachedScreen,
-      };
-    }
-
-    const [favRes, journalRes, daysRes, historyRes, profileRes] = await Promise.all([
-      supabase
-        .from('favorites')
-        .select('item_id, item_type, title, subtitle, verse_ref, full_text, image_url, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('journal_entries')
-        .select('id, title, content, mood, verse_ref, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('challenge_progress')
-        .select('day_number, completed')
-        .eq('user_id', userId)
-        .eq('completed', true),
-      supabase
-        .from('reading_history')
-        .select('id, item_id, item_type, title, subtitle, read_at')
-        .eq('user_id', userId)
-        .order('read_at', { ascending: false })
-        .limit(40),
-      supabase
-        .from('profiles')
-        .select('last_screen')
-        .eq('id', userId)
-        .maybeSingle(),
-    ]);
-
-    const favorites: FavoriteItem[] = favRes.data
-      ? favRes.data.map((row) => ({
-          id: row.item_id,
-          type: row.item_type as FavoriteType,
-          title: row.title,
-          subtitle: row.subtitle || '',
-          verseRef: row.verse_ref || undefined,
-          fullText: row.full_text || undefined,
-          imageUrl: row.image_url || undefined,
-          savedAt: new Date(row.created_at).toLocaleDateString('pt-BR', {
-            day: '2-digit',
-            month: 'short',
-          }),
-        }))
-      : cachedFavs;
-
-    const journalEntries: JournalEntry[] = journalRes.data
-      ? journalRes.data.map((row) => ({
-          id: row.id,
-          title: row.title,
-          content: row.content,
-          mood: (row.mood as JournalEntry['mood']) || 'Gratidão',
-          verseRef: row.verse_ref || undefined,
-          createdAt: row.created_at,
-        }))
-      : cachedJournal;
-
-    const completedDays: number[] = daysRes.data
-      ? daysRes.data.map((row) => row.day_number).sort((a, b) => a - b)
-      : cachedDays;
-
-    const readingHistory: ReadingHistoryItem[] = historyRes.data
-      ? historyRes.data.map((row) => ({
-          id: row.id,
-          itemId: row.item_id,
-          itemType: row.item_type as ReadingHistoryItem['itemType'],
-          title: row.title,
-          subtitle: row.subtitle || undefined,
-          readAt: row.read_at,
-        }))
-      : cachedHistory;
-
-    const lastScreen = normalizeScreen(profileRes.data?.last_screen || cachedScreen);
-
-    writeJson(cacheKey(userId, 'favorites'), favorites);
-    writeJson(cacheKey(userId, 'journal'), journalEntries);
-    writeJson(cacheKey(userId, 'days'), completedDays);
-    writeJson(cacheKey(userId, 'history'), readingHistory);
-    writeJson(cacheKey(userId, 'lastScreen'), lastScreen);
+    const cachedScreen = normalizeScreen(readJson<string>(cacheKey(userId, 'lastScreen'), 'home'));
 
     return {
-      favorites,
-      journalEntries,
-      completedDays,
-      readingHistory,
-      lastScreen,
+      favorites: cachedFavs,
+      journalEntries: cachedJournal,
+      completedDays: cachedDays,
+      readingHistory: cachedHistory,
+      lastScreen: cachedScreen,
     };
   },
 
   async updateProfile(profile: UserProfile): Promise<UserProfile> {
     writeJson(cacheKey(profile.id, 'profile'), profile);
-    if (supabase) {
-      await supabase.from('profiles').upsert({
-        id: profile.id,
-        full_name: profile.name,
-        email: profile.email,
-        avatar_url: profile.avatarUrl || '',
-        spiritual_goal: profile.spiritualGoal,
-        daily_reminder_time: profile.dailyReminderTime,
-        preferred_voice: profile.preferredVoice || 'Kore',
-        last_screen: profile.lastScreen || 'home',
-        updated_at: new Date().toISOString(),
-      });
-    }
+    writeJson(LOCAL_USER_KEY, profile);
     return profile;
   },
 
   saveLastScreen(userId: string, screen: ScreenId): void {
     if (!VALID_APP_SCREENS.has(screen)) return;
     writeJson(cacheKey(userId, 'lastScreen'), screen);
-    if (supabase) {
-      void supabase
-        .from('profiles')
-        .update({ last_screen: screen, updated_at: new Date().toISOString() })
-        .eq('id', userId);
-    }
-  },
-
-  savePreferredVoice(userId: string, voice: 'Kore' | 'Charon' | 'Zephyr'): void {
-    const cached = readJson<UserProfile | null>(cacheKey(userId, 'profile'), null);
-    if (cached) {
-      writeJson(cacheKey(userId, 'profile'), { ...cached, preferredVoice: voice });
-    }
-    if (supabase) {
-      void supabase
-        .from('profiles')
-        .update({ preferred_voice: voice, updated_at: new Date().toISOString() })
-        .eq('id', userId);
-    }
   },
 
   saveFavoritesLocal(userId: string, items: FavoriteItem[]): void {
     writeJson(cacheKey(userId, 'favorites'), items);
   },
 
-  async addFavoriteCloud(userId: string, item: FavoriteItem): Promise<void> {
-    if (!supabase) return;
-    await supabase.from('favorites').upsert(
-      {
-        user_id: userId,
-        item_id: item.id,
-        item_type: item.type,
-        title: item.title,
-        subtitle: item.subtitle,
-        verse_ref: item.verseRef || null,
-        full_text: item.fullText || null,
-        image_url: item.imageUrl || null,
-      },
-      { onConflict: 'user_id,item_id,item_type' }
-    );
-  },
-
-  async removeFavoriteCloud(userId: string, itemId: string, itemType: FavoriteType): Promise<void> {
-    if (!supabase) return;
-    await supabase
-      .from('favorites')
-      .delete()
-      .eq('user_id', userId)
-      .eq('item_id', itemId)
-      .eq('item_type', itemType);
-  },
+  async addFavoriteCloud(_userId: string, _item: FavoriteItem): Promise<void> {},
+  async removeFavoriteCloud(_userId: string, _itemId: string, _itemType: FavoriteType): Promise<void> {},
 
   saveJournalLocal(userId: string, entries: JournalEntry[]): void {
     writeJson(cacheKey(userId, 'journal'), entries);
   },
 
-  async addJournalCloud(userId: string, entry: JournalEntry): Promise<JournalEntry> {
-    if (!supabase) return entry;
-    const { data } = await supabase
-      .from('journal_entries')
-      .insert({
-        user_id: userId,
-        title: entry.title,
-        content: entry.content,
-        mood: entry.mood,
-        verse_ref: entry.verseRef || null,
-        created_at: entry.createdAt,
-      })
-      .select('id, created_at')
-      .single();
-
-    if (data?.id) {
-      return { ...entry, id: data.id, createdAt: data.created_at || entry.createdAt };
-    }
-    return entry;
-  },
-
-  async deleteJournalCloud(userId: string, id: string): Promise<void> {
-    if (!supabase) return;
-    await supabase.from('journal_entries').delete().eq('user_id', userId).eq('id', id);
-  },
+  async addJournalCloud(_userId: string, entry: JournalEntry): Promise<JournalEntry> { return entry; },
+  async deleteJournalCloud(_userId: string, _id: string): Promise<void> {},
 
   saveCompletedDaysLocal(userId: string, days: number[]): void {
     writeJson(cacheKey(userId, 'days'), days);
   },
 
-  async toggleCompletedDayCloud(
-    userId: string,
-    dayNumber: number,
-    completed: boolean
-  ): Promise<void> {
-    if (!supabase) return;
-    if (completed) {
-      await supabase.from('challenge_progress').upsert(
-        {
-          user_id: userId,
-          day_number: dayNumber,
-          completed: true,
-          completed_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id,day_number' }
-      );
-    } else {
-      await supabase
-        .from('challenge_progress')
-        .delete()
-        .eq('user_id', userId)
-        .eq('day_number', dayNumber);
-    }
-  },
+  async toggleCompletedDayCloud(_userId: string, _dayNumber: number, _completed: boolean): Promise<void> {},
 
   saveReadingHistoryLocal(userId: string, history: ReadingHistoryItem[]): void {
     writeJson(cacheKey(userId, 'history'), history);
   },
 
-  async recordReadingCloud(
-    userId: string,
-    item: Omit<ReadingHistoryItem, 'id' | 'readAt'>
-  ): Promise<void> {
-    if (!supabase) return;
-    await supabase.from('reading_history').upsert(
-      {
-        user_id: userId,
-        item_id: item.itemId,
-        item_type: item.itemType,
-        title: item.title,
-        subtitle: item.subtitle || null,
-        read_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,item_id,item_type' }
-    );
+  loadCompletedExercisesLocal(userId: string): Record<number, string> {
+    return readJson<Record<number, string>>(cacheKey(userId, 'exercises'), {});
   },
+
+  saveCompletedExercisesLocal(userId: string, map: Record<number, string>): void {
+    writeJson(cacheKey(userId, 'exercises'), map);
+  },
+
+  async recordReadingCloud(_userId: string, _item: Omit<ReadingHistoryItem, 'id' | 'readAt'>): Promise<void> {},
+
+  savePreferredVoice(_userId: string, _voice: 'Kore' | 'Charon' | 'Zephyr'): void {},
 };

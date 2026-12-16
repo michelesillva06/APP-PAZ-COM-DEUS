@@ -1,28 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Loader2, WifiOff } from 'lucide-react';
-import { AudioPlayerSheet } from './components/AudioPlayerSheet';
 import { BottomNav, DesktopSidebar } from './components/Navigation';
 import { ShareModal } from './components/ShareModal';
-import { getDailyEntryForDate } from './data/dailyYearContent';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { supabase } from './lib/supabase';
 import { AuthScreens } from './screens/AuthScreens';
-import { BibleScreen } from './screens/BibleScreen';
-import { DevotionalScreen } from './screens/DevotionalScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { JourneyScreen } from './screens/JourneyScreen';
-import {
-  FavoritesScreen,
-  JournalScreen,
-  ProfileScreen,
-} from './screens/PersonalScreens';
+import { MyJourneyScreen } from './screens/MyJourneyScreen';
+import { FavoritesScreen } from './screens/PersonalScreens';
 import { PrayersScreen } from './screens/PrayersScreen';
 import { storageService } from './services/storageService';
-import type { VoiceId } from './services/ttsService';
 import type {
   FavoriteItem,
   FavoriteType,
-  JournalEntry,
   ReadingHistoryItem,
   ScreenId,
   UserAccessStatus,
@@ -33,53 +24,49 @@ import type { SharePayload } from './utils/shareCardGenerator';
 const APP_SCREENS = new Set<ScreenId>([
   'home',
   'prayers',
-  'bible',
-  'devotional',
   'journey',
+  'myjourney',
   'favorites',
-  'journal',
-  'profile',
 ]);
 
 export default function App() {
   const [booting, setBooting] = useState(true);
-  const [recoveryMode, setRecoveryMode] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [hasLocalAccount, setHasLocalAccount] = useState<boolean>(() =>
+    storageService.hasLocalAccount()
+  );
   const [accessStatus, setAccessStatus] = useState<UserAccessStatus>({
     hasAccess: false,
     source: 'pending',
   });
-  const [screen, setScreen] = useState<ScreenId>('splash');
+  const [screen, setScreen] = useState<ScreenId>('home');
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
-  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [completedDays, setCompletedDays] = useState<number[]>([]);
+  const [completedExercises, setCompletedExercises] = useState<Record<number, string>>({});
   const [readingHistory, setReadingHistory] = useState<ReadingHistoryItem[]>([]);
-  const [audioOpen, setAudioOpen] = useState(false);
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
-  const [todayKey, setTodayKey] = useState(() => new Date().toDateString());
+
+  const [pendingReadingId, setPendingReadingId] = useState<string | null>(null);
+  const [pendingPrayerId, setPendingPrayerId] = useState<string | null>(null);
 
   const isOnline = useOnlineStatus();
+  const todayDateStamp = new Date().toLocaleDateString('en-CA');
 
   const hydrateUserData = useCallback(async (userId: string) => {
     const cloud = await storageService.loadUserCloudData(userId);
     setFavorites(cloud.favorites);
-    setJournalEntries(cloud.journalEntries);
     setCompletedDays(cloud.completedDays);
+    setCompletedExercises(storageService.loadCompletedExercisesLocal(userId));
     setReadingHistory(cloud.readingHistory);
     setScreen(APP_SCREENS.has(cloud.lastScreen) ? cloud.lastScreen : 'home');
   }, []);
 
-  // Restore existing Supabase session (if Keep Signed In was active)
   useEffect(() => {
     let mounted = true;
     const init = async () => {
       try {
-        const hash = typeof window !== 'undefined' ? window.location.hash : '';
-        if (hash.includes('type=recovery')) {
-          if (mounted) setRecoveryMode(true);
-        }
-
-        const { user: restoredUser, access } = await storageService.restoreSession();
+        setHasLocalAccount(storageService.hasLocalAccount());
+        const { user: restoredUser } = await storageService.restoreSession();
         if (!mounted) return;
 
         if (restoredUser) {
@@ -102,17 +89,14 @@ export default function App() {
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
-      if (event === 'PASSWORD_RECOVERY') {
-        setRecoveryMode(true);
-      } else if (event === 'SIGNED_OUT' || !session) {
+      if (event === 'SIGNED_OUT' || !session) {
+        setHasLocalAccount(storageService.hasLocalAccount());
         setUser(null);
         setAccessStatus({ hasAccess: false, source: 'pending' });
         setFavorites([]);
-        setJournalEntries([]);
         setCompletedDays([]);
         setReadingHistory([]);
-        setRecoveryMode(false);
-        setScreen('splash');
+        setScreen('login');
       }
     });
 
@@ -122,26 +106,32 @@ export default function App() {
     };
   }, [hydrateUserData]);
 
-  // Refresh daily content automatically on date rollover
+  // Lightweight daily notification trigger when reminders are explicitly active & permitted
   useEffect(() => {
-    const refreshDay = () => {
-      const current = new Date().toDateString();
-      setTodayKey((prev) => (prev === current ? prev : current));
+    if (!user || typeof window === 'undefined' || !('Notification' in window)) return;
+    const checkReminder = () => {
+      const enabled = window.localStorage.getItem('paz_com_deus_reminders') === 'true';
+      if (!enabled || Notification.permission !== 'granted') return;
+      const targetTime = window.localStorage.getItem('paz_com_deus_reminder_time') || '07:00';
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const todayStamp = now.toISOString().slice(0, 10);
+      const lastFired = window.localStorage.getItem('paz_com_deus_last_notified_day');
+      if (hhmm === targetTime && lastFired !== todayStamp) {
+        window.localStorage.setItem('paz_com_deus_last_notified_day', todayStamp);
+        try {
+          new Notification('Encontrando a Paz com Deus · Momento Devocional', {
+            body: 'Seu devocional de hoje em Encontrando a Paz com Deus está esperando por você.',
+            icon: '/pwa-192x192.png',
+          });
+        } catch {
+          // ignore notification error
+        }
+      }
     };
-    const interval = window.setInterval(refreshDay, 60_000);
-    window.addEventListener('visibilitychange', refreshDay);
-    window.addEventListener('focus', refreshDay);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('visibilitychange', refreshDay);
-      window.removeEventListener('focus', refreshDay);
-    };
-  }, []);
-
-  const dailyEntry = useMemo(() => {
-    void todayKey;
-    return getDailyEntryForDate(new Date());
-  }, [todayKey]);
+    const timer = window.setInterval(checkReminder, 30_000);
+    return () => window.clearInterval(timer);
+  }, [user]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -157,57 +147,54 @@ export default function App() {
     [user, accessStatus.hasAccess]
   );
 
-  const handleAuthenticated = async (
-    loggedUser: UserProfile,
-    access: UserAccessStatus
-  ) => {
+  const handleOpenReading = useCallback(
+    (itemId: string) => {
+      setPendingReadingId(itemId);
+      handleNavigateApp('journey');
+    },
+    [handleNavigateApp]
+  );
+
+  const handleOpenPrayer = useCallback(
+    (prayerId: string) => {
+      setPendingPrayerId(prayerId);
+      handleNavigateApp('prayers');
+    },
+    [handleNavigateApp]
+  );
+
+  const handleAuthenticated = async (loggedUser: UserProfile) => {
+    setHasLocalAccount(storageService.hasLocalAccount());
     setUser(loggedUser);
     setAccessStatus({ hasAccess: true, source: 'activation_code' });
     setScreen('home');
     await hydrateUserData(loggedUser.id);
   };
 
-  const handleAccessGranted = async () => {
-    if (!user) return;
-    const latestAccess = await storageService.getAccessStatus(user.id);
-    setAccessStatus(latestAccess);
-    if (latestAccess.hasAccess) {
-      await hydrateUserData(user.id);
-    }
-  };
-
-  const handlePasswordUpdated = async () => {
-    setRecoveryMode(false);
-    const { user: restoredUser, access } = await storageService.restoreSession();
-    if (restoredUser) {
-      setUser(restoredUser);
-      setAccessStatus(access);
-      if (access.hasAccess) {
-        await hydrateUserData(restoredUser.id);
-      }
-    } else {
-      setScreen('login');
-    }
-  };
-
   const handleSignOut = async () => {
     await storageService.signOut();
+    const accountExists = storageService.hasLocalAccount();
+    setHasLocalAccount(accountExists);
     setUser(null);
     setAccessStatus({ hasAccess: false, source: 'pending' });
     setFavorites([]);
-    setJournalEntries([]);
     setCompletedDays([]);
+    setCompletedExercises({});
     setReadingHistory([]);
     setSharePayload(null);
-    setAudioOpen(false);
-    setRecoveryMode(false);
-    setScreen('splash');
+    setPendingReadingId(null);
+    setPendingPrayerId(null);
+    setScreen(accountExists ? 'login' : 'register');
   };
 
   const handleToggleFavorite = (item: Omit<FavoriteItem, 'savedAt'>) => {
     if (!user) return;
     const exists = favorites.some((f) => f.id === item.id && f.type === item.type);
-    const newFav: FavoriteItem = { ...item, savedAt: dailyEntry.pack.dateLabel };
+    const savedLabel = new Date().toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: 'short',
+    });
+    const newFav: FavoriteItem = { ...item, savedAt: savedLabel };
     const next = exists
       ? favorites.filter((f) => !(f.id === item.id && f.type === item.type))
       : [newFav, ...favorites];
@@ -230,35 +217,6 @@ export default function App() {
     void storageService.removeFavoriteCloud(user.id, id, type);
   };
 
-  const handleAddJournal = async (entry: Omit<JournalEntry, 'id' | 'createdAt'>) => {
-    if (!user) return;
-    const tempEntry: JournalEntry = {
-      ...entry,
-      id: `journal-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    const optimistic = [tempEntry, ...journalEntries];
-    setJournalEntries(optimistic);
-    storageService.saveJournalLocal(user.id, optimistic);
-
-    const saved = await storageService.addJournalCloud(user.id, tempEntry);
-    if (saved.id !== tempEntry.id) {
-      setJournalEntries((prev) => {
-        const synced = prev.map((e) => (e.id === tempEntry.id ? saved : e));
-        storageService.saveJournalLocal(user.id, synced);
-        return synced;
-      });
-    }
-  };
-
-  const handleDeleteJournal = (id: string) => {
-    if (!user) return;
-    const next = journalEntries.filter((e) => e.id !== id);
-    setJournalEntries(next);
-    storageService.saveJournalLocal(user.id, next);
-    void storageService.deleteJournalCloud(user.id, id);
-  };
-
   const handleToggleJourneyDay = (dayNumber: number) => {
     if (!user) return;
     const wasCompleted = completedDays.includes(dayNumber);
@@ -269,6 +227,20 @@ export default function App() {
     setCompletedDays(next);
     storageService.saveCompletedDaysLocal(user.id, next);
     void storageService.toggleCompletedDayCloud(user.id, dayNumber, !wasCompleted);
+  };
+
+  const handleToggleExercise = (dayNumber: number) => {
+    if (!user) return;
+    setCompletedExercises((prev) => {
+      const next = { ...prev };
+      if (next[dayNumber] === todayDateStamp) {
+        delete next[dayNumber];
+      } else {
+        next[dayNumber] = todayDateStamp;
+      }
+      storageService.saveCompletedExercisesLocal(user.id, next);
+      return next;
+    });
   };
 
   const handleRecordReading = useCallback(
@@ -297,39 +269,22 @@ export default function App() {
     setUser(saved);
   };
 
-  const handleVoiceChange = (voice: VoiceId) => {
-    if (!user) return;
-    setUser((prev) => (prev ? { ...prev, preferredVoice: voice } : prev));
-    storageService.savePreferredVoice(user.id, voice);
-  };
-
   if (booting) {
     return (
-      <div className="min-h-screen w-full bg-[#F7F4EE] flex flex-col items-center justify-center gap-3 text-[#22402C]">
+      <div className="min-h-screen w-full bg-[#F7F4EE] flex flex-col items-center justify-center gap-3 text-[#22402C] px-4 text-center">
         <Loader2 className="w-7 h-7 animate-spin" />
-        <p className="font-serif text-xl text-[#2E261E]">Paz com Deus</p>
+        <p className="font-serif text-2xl font-semibold text-[#2E261E]">Encontrando a Paz com Deus</p>
+        <p className="text-xs text-[#6B655D]">Fé, oração e esperança</p>
       </div>
     );
   }
 
-  if (recoveryMode) {
-    return (
-      <AuthScreens
-        mode="reset-password"
-        onNavigate={setScreen}
-        onAuthenticated={handleAuthenticated}
-        onPasswordUpdated={handlePasswordUpdated}
-      />
-    );
-  }
-
   if (!user) {
-    const authMode: 'splash' | 'login' | 'register' =
-      screen === 'login' || screen === 'register' ? screen : 'splash';
-
+    const authMode: 'login' | 'register' = hasLocalAccount ? 'login' : 'register';
     return (
       <AuthScreens
         mode={authMode}
+        hasLocalAccount={hasLocalAccount}
         onNavigate={setScreen}
         onAuthenticated={handleAuthenticated}
       />
@@ -337,7 +292,6 @@ export default function App() {
   }
 
   const activeAppScreen: ScreenId = APP_SCREENS.has(screen) ? screen : 'home';
-  const preferredVoice: VoiceId = user.preferredVoice || 'Kore';
   void readingHistory;
 
   return (
@@ -353,7 +307,7 @@ export default function App() {
         {!isOnline && (
           <div className="bg-[#C59B52] text-[#1E1912] px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5" />
-            <span>Modo offline ativo — suas orações e devocionais salvos continuam disponíveis.</span>
+            <span>Modo offline ativo — suas orações e leituras salvas continuam disponíveis.</span>
           </div>
         )}
 
@@ -361,51 +315,27 @@ export default function App() {
           <HomeScreen
             user={user}
             completedDays={completedDays}
-            dailyEntry={dailyEntry}
+            completedExercises={completedExercises}
+            todayDateStamp={todayDateStamp}
+            onToggleExercise={handleToggleExercise}
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
             onShare={setSharePayload}
             onNavigate={handleNavigateApp}
-            onOpenAudio={() => setAudioOpen(true)}
+            onOpenReading={handleOpenReading}
+            onOpenPrayer={handleOpenPrayer}
           />
         )}
 
         {activeAppScreen === 'prayers' && (
           <PrayersScreen
-            dailyPrayer={dailyEntry.dailyPrayer}
             onBack={() => handleNavigateApp('home')}
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
             onShare={setSharePayload}
             onRecordReading={handleRecordReading}
-            preferredVoice={preferredVoice}
-            onVoiceChange={handleVoiceChange}
-          />
-        )}
-
-        {activeAppScreen === 'bible' && (
-          <BibleScreen
-            featuredVerse={dailyEntry.featuredVerse}
-            dailyStudy={dailyEntry.dailyStudy}
-            dateLabel={dailyEntry.pack.dateLabel}
-            onBack={() => handleNavigateApp('home')}
-            favorites={favorites}
-            onToggleFavorite={handleToggleFavorite}
-            onShare={setSharePayload}
-            onRecordReading={handleRecordReading}
-          />
-        )}
-
-        {activeAppScreen === 'devotional' && (
-          <DevotionalScreen
-            devotional={dailyEntry.devotional}
-            onBack={() => handleNavigateApp('home')}
-            onNavigate={handleNavigateApp}
-            onOpenAudio={() => setAudioOpen(true)}
-            onShare={setSharePayload}
-            onRecordReading={handleRecordReading}
-            favorites={favorites}
-            onToggleFavorite={handleToggleFavorite}
+            initialPrayerId={pendingPrayerId}
+            onClearInitialPrayer={() => setPendingPrayerId(null)}
           />
         )}
 
@@ -413,6 +343,27 @@ export default function App() {
           <JourneyScreen
             completedDays={completedDays}
             onToggleDay={handleToggleJourneyDay}
+            completedExercises={completedExercises}
+            todayDateStamp={todayDateStamp}
+            onToggleExercise={handleToggleExercise}
+            onBack={() => handleNavigateApp('home')}
+            favorites={favorites}
+            onToggleFavorite={handleToggleFavorite}
+            onShare={setSharePayload}
+            onRecordReading={handleRecordReading}
+            initialReadingId={pendingReadingId}
+            onClearInitialReading={() => setPendingReadingId(null)}
+          />
+        )}
+
+        {activeAppScreen === 'myjourney' && (
+          <MyJourneyScreen
+            user={user}
+            completedDays={completedDays}
+            onNavigate={handleNavigateApp}
+            onOpenReading={handleOpenReading}
+            onUpdateProfile={handleUpdateProfile}
+            onSignOut={handleSignOut}
             onBack={() => handleNavigateApp('home')}
           />
         )}
@@ -423,39 +374,13 @@ export default function App() {
             onRemoveFavorite={handleRemoveFavorite}
             onShare={setSharePayload}
             onNavigate={handleNavigateApp}
-          />
-        )}
-
-        {activeAppScreen === 'journal' && (
-          <JournalScreen
-            entries={journalEntries}
-            onAddEntry={handleAddJournal}
-            onDeleteEntry={handleDeleteJournal}
-            onBack={() => handleNavigateApp('home')}
-          />
-        )}
-
-        {activeAppScreen === 'profile' && (
-          <ProfileScreen
-            user={user}
-            completedDays={completedDays}
-            favoritesCount={favorites.length}
-            journalCount={journalEntries.length}
-            onUpdateProfile={handleUpdateProfile}
-            onSignOut={handleSignOut}
-            onBack={() => handleNavigateApp('home')}
+            onOpenReading={handleOpenReading}
+            onOpenPrayer={handleOpenPrayer}
           />
         )}
       </main>
 
       <BottomNav activeScreen={activeAppScreen} onNavigate={handleNavigateApp} />
-      <AudioPlayerSheet
-        open={audioOpen}
-        onClose={() => setAudioOpen(false)}
-        dailyAudio={dailyEntry.dailyAudio}
-        preferredVoice={preferredVoice}
-        onVoiceChange={handleVoiceChange}
-      />
       <ShareModal payload={sharePayload} onClose={() => setSharePayload(null)} />
     </div>
   );

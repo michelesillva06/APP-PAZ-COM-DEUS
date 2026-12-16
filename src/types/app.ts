@@ -3,15 +3,13 @@ export type ScreenId =
   | 'login'
   | 'register'
   | 'home'
-  | 'prayers'
-  | 'bible'
-  | 'devotional'
   | 'journey'
-  | 'favorites'
-  | 'journal'
-  | 'profile';
+  | 'prayers'
+  | 'devotional'
+  | 'myjourney'
+  | 'favorites';
 
-export type BottomTabId = 'home' | 'favorites' | 'journal' | 'profile';
+export type BottomTabId = 'home' | 'journey' | 'prayers' | 'myjourney' | 'favorites';
 
 export type PrayerCategory = 'Todas' | 'Família' | 'Saúde' | 'Trabalho' | 'Paz' | 'Gratidão';
 

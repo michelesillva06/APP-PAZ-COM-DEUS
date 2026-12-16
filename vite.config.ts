@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Paz com Deus',
+          name: 'Encontrando a Paz com Deus',
           short_name: 'Paz com Deus',
-          description: 'Fé, oração e esperança todos os dias. Devocionais diários, biblioteca de orações, Bíblia e jornada de 21 dias.',
+          description: 'Fé, oração e esperança. Leitura do e-book devocional de 21 dias, orações por situação, mensagem diária de ânimo, exercícios práticos, áudio natural, favoritos e lembretes.',
           theme_color: '#22402C',
           background_color: '#F7F4EE',
           display: 'standalone',

@@ -22,7 +22,7 @@ export function formatShareText(payload: SharePayload): string {
   if (payload.bodyText) {
     parts.push(payload.bodyText);
   }
-  parts.push('— Paz com Deus · Fé, oração e esperança todos os dias');
+  parts.push('— Encontrando a Paz com Deus · Fé, oração e esperança');
   return parts.join('\n\n');
 }
 
@@ -197,17 +197,17 @@ export async function renderShareCardDataUrl(payload: SharePayload): Promise<str
 
   // Footer signature
   ctx.fillStyle = '#E8CFA1';
-  ctx.font = 'italic 600 38px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('Paz com Deus', width / 2, height - 122);
+  ctx.font = 'italic 600 34px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText('Encontrando a Paz com Deus', width / 2, height - 122);
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.font = '500 21px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('Fé, oração e esperança todos os dias', width / 2, height - 84);
+  ctx.fillText('Fé, oração e esperança', width / 2, height - 84);
 
   return canvas.toDataURL('image/png');
 }
 
-export async function dataUrlToPngFile(dataUrl: string, filename = 'paz-com-deus.png'): Promise<File> {
+export async function dataUrlToPngFile(dataUrl: string, filename = 'encontrando-a-paz-com-deus.png'): Promise<File> {
   const res = await fetch(dataUrl);
   const blob = await res.blob();
   return new File([blob], filename, { type: 'image/png' });
