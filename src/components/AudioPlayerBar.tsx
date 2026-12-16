@@ -1,9 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import {
+  clearAudioPosition,
   formatAudioTime,
-  getPrayerAudioUrl,
-  SILENT_UNLOCK_WAV_URI,
+  getPrayerAudioResult,
+  invalidatePrayerAudioCache,
+  loadAudioPosition,
+  loadAudioRate,
+  prepareAudioElementForMobile,
+  saveAudioPosition,
+  saveAudioRate,
+  serverSupportsMp3,
+  splitTextIntoSpeechSegments,
+  unlockMobileAudio,
+  type PlaybackRate,
 } from '../services/ttsService';
 
 interface AudioPlayerBarProps {
@@ -11,36 +21,75 @@ interface AudioPlayerBarProps {
   title?: string;
 }
 
+const RATE_OPTIONS: Array<{ value: PlaybackRate; label: string }> = [
+  { value: 0.75, label: '0,75x' },
+  { value: 1, label: '1x' },
+  { value: 1.25, label: '1,25x' },
+  { value: 1.5, label: '1,5x' },
+];
+
 export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) => {
-  const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'paused'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'playing' | 'paused'>('idle');
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState<0.75 | 1 | 1.25 | 1.5>(1);
+  const [savedResumeTime, setSavedResumeTime] = useState<number>(() =>
+    loadAudioPosition(textToRead)
+  );
+  const [rate, setRate] = useState<PlaybackRate>(() => loadAudioRate());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [readyNotice, setReadyNotice] = useState<string | null>(null);
+  const [partStatus, setPartStatus] = useState<{ current: number; total: number } | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const loadedTextRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const wasCachedRef = useRef<boolean>(false);
+  const retriedBrokenCacheRef = useRef<boolean>(false);
+  const lastSavedTickRef = useRef<number>(0);
+
+  // Sequential segment state (used only as fallback when server returns WAV without MP3 for long texts)
+  const segmentsRef = useRef<string[]>([]);
+  const segmentUrlsRef = useRef<Array<string | null>>([]);
+  const segmentDurationsRef = useRef<number[]>([]);
+  const activeSegmentIdxRef = useRef<number>(0);
+  const pendingResumeSeekRef = useRef<number>(0);
+
+  const detachAudioListeners = (audio: HTMLAudioElement | null) => {
+    if (!audio) return;
+    audio.onloadedmetadata = null;
+    audio.ondurationchange = null;
+    audio.oncanplay = null;
+    audio.ontimeupdate = null;
+    audio.onended = null;
+    audio.onerror = null;
+  };
 
   useEffect(() => {
-    // Stop and reset whenever textToRead changes
     abortRef.current?.abort();
     abortRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.onloadedmetadata = null;
-      audioRef.current.ondurationchange = null;
-      audioRef.current.ontimeupdate = null;
-      audioRef.current.onended = null;
-      audioRef.current.onerror = null;
+      detachAudioListeners(audioRef.current);
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
     loadedTextRef.current = null;
+    wasCachedRef.current = false;
+    retriedBrokenCacheRef.current = false;
+    segmentsRef.current = [];
+    segmentUrlsRef.current = [];
+    segmentDurationsRef.current = [];
+    activeSegmentIdxRef.current = 0;
+
+    const saved = loadAudioPosition(textToRead);
+    pendingResumeSeekRef.current = saved;
+    setSavedResumeTime(saved);
     setStatus('idle');
-    setCurrentTime(0);
+    setCurrentTime(saved);
     setDuration(0);
     setErrorMsg(null);
+    setReadyNotice(null);
+    setPartStatus(null);
   }, [textToRead]);
 
   useEffect(() => {
@@ -48,20 +97,219 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
       abortRef.current?.abort();
       if (audioRef.current) {
         audioRef.current.pause();
-        audioRef.current.onloadedmetadata = null;
-        audioRef.current.ondurationchange = null;
-        audioRef.current.ontimeupdate = null;
-        audioRef.current.onended = null;
-        audioRef.current.onerror = null;
+        detachAudioListeners(audioRef.current);
         audioRef.current = null;
       }
     };
   }, []);
 
-  const handlePlay = async () => {
+  const getCumulativeOffset = (segIndex: number): number => {
+    let sum = 0;
+    for (let i = 0; i < segIndex; i++) {
+      sum += segmentDurationsRef.current[i] || 0;
+    }
+    return sum;
+  };
+
+  const getKnownTotalDuration = (): number => {
+    return segmentDurationsRef.current.reduce((acc, d) => acc + (d > 0 ? d : 0), 0);
+  };
+
+  const loadAndPlaySegment = useCallback(
+    async (
+      audio: HTMLAudioElement,
+      segIndex: number,
+      controller: AbortController,
+      options?: { forceRefresh?: boolean; seekSecondsInSegment?: number }
+    ) => {
+      const segText = segmentsRef.current[segIndex];
+      if (!segText) return;
+
+      activeSegmentIdxRef.current = segIndex;
+      if (segmentsRef.current.length > 1) {
+        setPartStatus({ current: segIndex + 1, total: segmentsRef.current.length });
+      } else {
+        setPartStatus(null);
+      }
+
+      let segUrl = options?.forceRefresh ? null : segmentUrlsRef.current[segIndex];
+      if (!segUrl) {
+        const result = await getPrayerAudioResult(segText, 'Charon', controller.signal, {
+          forceRefresh: options?.forceRefresh,
+        });
+        if (controller.signal.aborted) return;
+        segUrl = result.url;
+        wasCachedRef.current = result.fromCache;
+        segmentUrlsRef.current[segIndex] = segUrl;
+      }
+
+      // Prefetch next segment quietly in background when sequential mode is active
+      const nextIdx = segIndex + 1;
+      if (nextIdx < segmentsRef.current.length && !segmentUrlsRef.current[nextIdx]) {
+        const nextText = segmentsRef.current[nextIdx];
+        void getPrayerAudioResult(nextText, 'Charon', controller.signal)
+          .then((res) => {
+            if (!controller.signal.aborted) {
+              segmentUrlsRef.current[nextIdx] = res.url;
+            }
+          })
+          .catch(() => {
+            // ignore background prefetch failure; will retry cleanly when needed
+          });
+      }
+
+      audio.pause();
+      detachAudioListeners(audio);
+      prepareAudioElementForMobile(audio);
+
+      const applySeekIfNeeded = () => {
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        segmentDurationsRef.current[segIndex] = audio.duration;
+        setDuration(
+          segmentsRef.current.length === 1 ? audio.duration : getKnownTotalDuration()
+        );
+
+        const targetSeek = options?.seekSecondsInSegment ?? pendingResumeSeekRef.current;
+        if (
+          segmentsRef.current.length === 1 &&
+          targetSeek > 2 &&
+          targetSeek < audio.duration - 2
+        ) {
+          pendingResumeSeekRef.current = 0;
+          try {
+            audio.currentTime = targetSeek;
+            setCurrentTime(targetSeek);
+          } catch {
+            // ignore seek error before metadata ready
+          }
+        } else if (
+          segmentsRef.current.length > 1 &&
+          options?.seekSecondsInSegment !== undefined &&
+          options.seekSecondsInSegment >= 0 &&
+          options.seekSecondsInSegment < audio.duration
+        ) {
+          try {
+            audio.currentTime = options.seekSecondsInSegment;
+          } catch {
+            // ignore
+          }
+        }
+      };
+
+      audio.onloadedmetadata = applySeekIfNeeded;
+      audio.ondurationchange = () => {
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          segmentDurationsRef.current[segIndex] = audio.duration;
+          setDuration(
+            segmentsRef.current.length === 1 ? audio.duration : getKnownTotalDuration()
+          );
+        }
+      };
+      audio.oncanplay = applySeekIfNeeded;
+
+      audio.ontimeupdate = () => {
+        const localTime = audio.currentTime || 0;
+        if (
+          Number.isFinite(audio.duration) &&
+          audio.duration > 0 &&
+          segmentDurationsRef.current[segIndex] !== audio.duration
+        ) {
+          segmentDurationsRef.current[segIndex] = audio.duration;
+          setDuration(
+            segmentsRef.current.length === 1 ? audio.duration : getKnownTotalDuration()
+          );
+        }
+        const totalPos = getCumulativeOffset(segIndex) + localTime;
+        setCurrentTime(totalPos);
+
+        if (segmentsRef.current.length === 1 && Date.now() - lastSavedTickRef.current > 1400) {
+          lastSavedTickRef.current = Date.now();
+          saveAudioPosition(textToRead, totalPos);
+          setSavedResumeTime(totalPos >= 2 ? totalPos : 0);
+        }
+      };
+
+      audio.onended = () => {
+        const followingIdx = segIndex + 1;
+        if (followingIdx < segmentsRef.current.length) {
+          setStatus('loading');
+          void loadAndPlaySegment(audio, followingIdx, controller).catch((err: unknown) => {
+            if ((err as { name?: string })?.name === 'AbortError') return;
+            setStatus('idle');
+            setErrorMsg(
+              err instanceof Error
+                ? err.message
+                : 'Não foi possível continuar o próximo trecho do áudio.'
+            );
+          });
+          return;
+        }
+        clearAudioPosition(textToRead);
+        setSavedResumeTime(0);
+        setStatus('idle');
+        setCurrentTime(0);
+        setPartStatus(null);
+      };
+
+      audio.onerror = () => {
+        if (wasCachedRef.current && !retriedBrokenCacheRef.current) {
+          retriedBrokenCacheRef.current = true;
+          segmentUrlsRef.current[segIndex] = null;
+          setStatus('loading');
+          setErrorMsg(null);
+          void invalidatePrayerAudioCache(segText, 'Charon').then(() => {
+            if (!controller.signal.aborted) {
+              void loadAndPlaySegment(audio, segIndex, controller, { forceRefresh: true }).catch(
+                (err: unknown) => {
+                  if ((err as { name?: string })?.name === 'AbortError') return;
+                  loadedTextRef.current = null;
+                  setStatus('idle');
+                  setErrorMsg(
+                    err instanceof Error
+                      ? err.message
+                      : 'Não foi possível reproduzir o áudio neste aparelho. Tente novamente.'
+                  );
+                }
+              );
+            }
+          });
+          return;
+        }
+
+        loadedTextRef.current = null;
+        setStatus('idle');
+        setErrorMsg('Não foi possível reproduzir o áudio neste aparelho. Tente novamente.');
+      };
+
+      audio.src = segUrl;
+      audio.playbackRate = rate;
+      audio.load();
+      loadedTextRef.current = textToRead;
+
+      try {
+        await audio.play();
+        applySeekIfNeeded();
+        setReadyNotice(null);
+        setStatus('playing');
+      } catch (playErr: unknown) {
+        const errName = (playErr as { name?: string })?.name;
+        if (errName === 'NotAllowedError') {
+          setStatus('ready');
+          setReadyNotice('Áudio pronto! Toque em "Tocar agora" para iniciar a reprodução.');
+          return;
+        }
+        throw playErr;
+      }
+    },
+    [rate, textToRead]
+  );
+
+  const startPlayback = async (options?: { forceRefresh?: boolean }) => {
     setErrorMsg(null);
+    setReadyNotice(null);
 
     if (
+      !options?.forceRefresh &&
       audioRef.current &&
       loadedTextRef.current === textToRead &&
       audioRef.current.src
@@ -72,10 +320,15 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
           await audioRef.current.play();
           setStatus('playing');
         } catch {
-          setErrorMsg('Toque em Ouvir novamente para iniciar o áudio.');
+          setStatus('ready');
+          setReadyNotice('Toque novamente em "Tocar agora" para liberar o som neste aparelho.');
         }
       } else {
         audioRef.current.pause();
+        if (segmentsRef.current.length === 1) {
+          saveAudioPosition(textToRead, audioRef.current.currentTime);
+          setSavedResumeTime(audioRef.current.currentTime);
+        }
         setStatus('paused');
       }
       return;
@@ -85,87 +338,55 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
     const controller = new AbortController();
     abortRef.current = controller;
 
-    // Create/unlock HTMLAudioElement synchronously within user tap for mobile browsers (iOS/Android)
     let audio = audioRef.current;
     if (!audio) {
       audio = new Audio();
-      audio.preload = 'auto';
       audioRef.current = audio;
     }
-    audio.onloadedmetadata = null;
-    audio.ondurationchange = null;
-    audio.ontimeupdate = null;
-    audio.onended = null;
-    audio.onerror = null;
-    try {
-      audio.src = SILENT_UNLOCK_WAV_URI;
-      void audio.play().catch(() => {});
-    } catch {
-      // ignore unlock errors
-    }
+    detachAudioListeners(audio);
+    unlockMobileAudio(audio);
 
     setStatus('loading');
-    setCurrentTime(0);
-    setDuration(0);
+    const savedPos = loadAudioPosition(textToRead);
+    pendingResumeSeekRef.current = savedPos;
 
     try {
-      const url = await getPrayerAudioUrl(textToRead, 'Charon', controller.signal);
+      const mp3Supported = await serverSupportsMp3();
       if (controller.signal.aborted) return;
 
-      audio.pause();
-      audio.onloadedmetadata = () => {
-        if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-          setDuration(audio.duration);
-        }
-      };
-      audio.ondurationchange = () => {
-        if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-          setDuration(audio.duration);
-        }
-      };
-      audio.ontimeupdate = () => {
-        if (audio) setCurrentTime(audio.currentTime);
-      };
-      audio.onended = () => {
-        setStatus('idle');
-        setCurrentTime(0);
-      };
-      audio.onerror = () => {
-        setStatus('idle');
-        loadedTextRef.current = null;
-        setErrorMsg('Não foi possível reproduzir o áudio neste aparelho. Tente novamente.');
-      };
+      const segments =
+        !mp3Supported && textToRead.length > 700
+          ? splitTextIntoSpeechSegments(textToRead, 580)
+          : [textToRead];
 
-      audio.src = url;
-      audio.playbackRate = rate;
-      audio.load();
-      loadedTextRef.current = textToRead;
+      segmentsRef.current = segments;
+      segmentUrlsRef.current = new Array(segments.length).fill(null);
+      segmentDurationsRef.current = new Array(segments.length).fill(0);
+      activeSegmentIdxRef.current = 0;
 
-      await audio.play();
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setDuration(audio.duration);
-      }
-      setStatus('playing');
+      await loadAndPlaySegment(audio, 0, controller, {
+        forceRefresh: options?.forceRefresh,
+      });
     } catch (err: unknown) {
       if ((err as { name?: string })?.name === 'AbortError') return;
       loadedTextRef.current = null;
       setStatus('idle');
-      const rawName = (err as { name?: string })?.name;
-      if (rawName === 'NotAllowedError') {
-        setErrorMsg('Toque em "Tentar novamente" para liberar o som neste navegador.');
-      } else {
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível preparar o áudio agora. Tente novamente.'
-        );
-      }
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível preparar o áudio agora. Tente novamente.'
+      );
     }
   };
 
   const handlePause = () => {
     if (audioRef.current) {
       audioRef.current.pause();
+      if (segmentsRef.current.length === 1) {
+        const pos = audioRef.current.currentTime || 0;
+        saveAudioPosition(textToRead, pos);
+        setSavedResumeTime(pos >= 2 ? pos : 0);
+      }
       setStatus('paused');
     }
   };
@@ -173,12 +394,14 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
   const handleResume = async () => {
     if (audioRef.current) {
       setErrorMsg(null);
+      setReadyNotice(null);
       try {
         audioRef.current.playbackRate = rate;
         await audioRef.current.play();
         setStatus('playing');
       } catch {
-        setErrorMsg('Toque novamente para continuar o áudio.');
+        setStatus('ready');
+        setReadyNotice('Toque em "Tocar agora" para liberar o áudio neste navegador.');
       }
     }
   };
@@ -189,51 +412,81 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    clearAudioPosition(textToRead);
+    setSavedResumeTime(0);
     setStatus('idle');
     setCurrentTime(0);
+    setReadyNotice(null);
+    setPartStatus(null);
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = parseFloat(e.target.value);
+    if (!audioRef.current || segmentsRef.current.length > 1) return;
     setCurrentTime(val);
-    if (audioRef.current) {
-      audioRef.current.currentTime = val;
-    }
+    audioRef.current.currentTime = val;
+    saveAudioPosition(textToRead, val);
+    setSavedResumeTime(val >= 2 ? val : 0);
   };
 
   const handleSkip = (seconds: number) => {
-    if (audioRef.current && duration > 0) {
+    if (!audioRef.current || duration <= 0) return;
+    if (segmentsRef.current.length === 1) {
       const newTime = Math.max(0, Math.min(duration, audioRef.current.currentTime + seconds));
       audioRef.current.currentTime = newTime;
       setCurrentTime(newTime);
+      saveAudioPosition(textToRead, newTime);
+      setSavedResumeTime(newTime >= 2 ? newTime : 0);
+      return;
     }
+    // Sequential fallback: skip within active segment cleanly
+    const segDur = audioRef.current.duration || duration;
+    const newLocal = Math.max(0, Math.min(segDur, audioRef.current.currentTime + seconds));
+    audioRef.current.currentTime = newLocal;
+    setCurrentTime(getCumulativeOffset(activeSegmentIdxRef.current) + newLocal);
   };
 
-  const handleRateChange = (newRate: 0.75 | 1 | 1.25 | 1.5) => {
+  const handleRateChange = (newRate: PlaybackRate) => {
     setRate(newRate);
+    saveAudioRate(newRate);
     if (audioRef.current) {
       audioRef.current.playbackRate = newRate;
     }
   };
 
+  const primaryButtonLabel =
+    status === 'paused'
+      ? 'Continuar'
+      : status === 'ready'
+      ? 'Tocar agora'
+      : savedResumeTime >= 2 && status === 'idle'
+      ? `Continuar (${formatAudioTime(savedResumeTime)})`
+      : 'Ouvir';
+
   return (
-    <div className="rounded-3xl bg-[#22402C] text-white p-5 shadow-xl space-y-4">
+    <div className="rounded-3xl bg-gradient-to-br from-[#22402C] via-[#1E3927] to-[#172C1E] border border-[#C59B52]/35 text-white p-5 sm:p-6 shadow-[0_10px_28px_rgba(34,64,44,0.18)] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-white/15 text-[#E8CFA1] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-white/12 border border-[#E8CFA1]/25 text-[#E8CFA1] flex items-center justify-center shrink-0">
             <Volume2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <p className="font-serif text-base font-semibold text-white leading-tight truncate">
+            <p className="font-serif text-lg font-semibold text-white leading-tight truncate">
               Ouvir com Voz Natural
             </p>
-            <p className="text-xs text-white/80 truncate mt-0.5">
+            <p className="text-xs text-[#EADBC2]/90 truncate mt-0.5">
               {status === 'loading'
                 ? 'Preparando áudio...'
                 : status === 'playing'
-                ? 'Reproduzindo áudio...'
+                ? partStatus
+                  ? `Reproduzindo trecho ${partStatus.current} de ${partStatus.total}...`
+                  : 'Reproduzindo áudio...'
                 : status === 'paused'
-                ? 'Áudio pausado'
+                ? 'Áudio pausado · Posição salva'
+                : status === 'ready'
+                ? 'Áudio carregado neste aparelho'
+                : savedResumeTime >= 2
+                ? `Posição salva em ${formatAudioTime(savedResumeTime)}`
                 : 'Voz masculina natural · Calma e reverente'}
             </p>
           </div>
@@ -241,20 +494,40 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
 
         {/* Speed Switcher */}
         <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1 shrink-0">
-          {([0.75, 1, 1.25, 1.5] as const).map((r) => (
+          {RATE_OPTIONS.map((opt) => (
             <button
-              key={r}
+              key={opt.value}
               type="button"
-              onClick={() => handleRateChange(r)}
+              onClick={() => handleRateChange(opt.value)}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors min-h-[32px] ${
-                rate === r ? 'bg-white text-[#22402C]' : 'text-white/80 hover:text-white'
+                rate === opt.value ? 'bg-white text-[#22402C]' : 'text-white/80 hover:text-white'
               }`}
             >
-              {r}x
+              {opt.label}
             </button>
           ))}
         </div>
       </div>
+
+      {status === 'loading' && (
+        <p className="text-[11.5px] text-[#EADBC2] bg-white/8 border border-[#E8CFA1]/20 rounded-2xl px-3.5 py-2.5 leading-relaxed">
+          Preparando áudio... Na primeira vez pode levar até 1 minuto; depois fica salvo neste aparelho e toca rápido.
+        </p>
+      )}
+
+      {readyNotice && (
+        <div className="rounded-xl bg-[#C59B52]/20 border border-[#E8CFA1]/40 px-3.5 py-2.5 text-xs text-[#FAF8F4] flex flex-wrap items-center justify-between gap-2">
+          <span>{readyNotice}</span>
+          <button
+            type="button"
+            onClick={() => void handleResume()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#22402C] hover:bg-[#F4EFE4] px-3.5 py-1.5 font-semibold shrink-0 transition-colors"
+          >
+            <Play className="w-3.5 h-3.5 fill-[#22402C]" />
+            <span>Tocar agora</span>
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <div
@@ -264,7 +537,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
           <span>{errorMsg}</span>
           <button
             type="button"
-            onClick={handlePlay}
+            onClick={() => void startPlayback({ forceRefresh: false })}
             className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1 font-semibold text-white shrink-0 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -283,6 +556,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
             step={0.1}
             value={Math.min(currentTime, duration)}
             onChange={handleSeek}
+            disabled={segmentsRef.current.length > 1}
             aria-label="Progresso do áudio"
             className="w-full h-2 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#D6AF66]"
           />
@@ -305,20 +579,24 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
           -10s
         </button>
 
-        {status === 'idle' || status === 'paused' ? (
+        {status === 'idle' || status === 'paused' || status === 'ready' ? (
           <button
             type="button"
-            onClick={status === 'paused' ? handleResume : handlePlay}
-            className="h-12 px-6 rounded-full bg-white text-[#22402C] hover:bg-[#F4EFE4] font-semibold text-sm inline-flex items-center gap-2 shadow-md transition-all"
+            onClick={
+              status === 'paused' || status === 'ready'
+                ? () => void handleResume()
+                : () => void startPlayback()
+            }
+            className="h-12 px-6 rounded-full bg-white text-[#22402C] hover:bg-[#F4EFE4] font-semibold text-sm inline-flex items-center gap-2 shadow-md transition-all active:scale-[0.98]"
           >
             <Play className="w-4 h-4 fill-[#22402C]" />
-            <span>{status === 'paused' ? 'Continuar' : 'Ouvir'}</span>
+            <span>{primaryButtonLabel}</span>
           </button>
         ) : status === 'playing' ? (
           <button
             type="button"
             onClick={handlePause}
-            className="h-12 px-6 rounded-full bg-white text-[#22402C] hover:bg-[#F4EFE4] font-semibold text-sm inline-flex items-center gap-2 shadow-md transition-all"
+            className="h-12 px-6 rounded-full bg-white text-[#22402C] hover:bg-[#F4EFE4] font-semibold text-sm inline-flex items-center gap-2 shadow-md transition-all active:scale-[0.98]"
           >
             <Pause className="w-4 h-4 fill-[#22402C]" />
             <span>Pausar</span>

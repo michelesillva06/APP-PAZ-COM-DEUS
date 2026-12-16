@@ -1,18 +1,9 @@
 import React from 'react';
-import {
-  BookOpen,
-  Heart,
-  Home,
-  NotebookPen,
-  Sparkles,
-  Sprout,
-  Sun,
-  User,
-} from 'lucide-react';
-import { PrayingHandsIcon } from './BrandIcons';
+import { BookOpen, Heart, Home, Sprout } from 'lucide-react';
+import { DoveEmblem, PrayingHandsIcon } from './BrandIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 import { UserAvatar } from './UserAvatar';
-import type { BottomTabId, ScreenId, UserProfile } from '../types/app';
+import type { ScreenId, UserProfile } from '../types/app';
 
 interface BottomNavProps {
   activeScreen: ScreenId;
@@ -36,9 +27,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate }
   return (
     <nav
       aria-label="Navegação principal"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF8F4]/95 backdrop-blur-md border-t border-[#E6E0D4] pb-safe"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF8F4]/95 backdrop-blur-md border-t border-[#E6DFD1] shadow-[0_-4px_20px_rgba(34,64,44,0.06)] pb-safe"
     >
-      <div className="grid grid-cols-5 items-center h-16 max-w-lg mx-auto px-1">
+      <div className="grid grid-cols-5 items-center h-[66px] max-w-lg mx-auto px-1.5">
         {BOTTOM_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeScreen === item.screen;
@@ -48,18 +39,24 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate }
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.screen)}
-              className={`flex flex-col items-center justify-center min-h-[44px] py-1.5 transition-colors ${
+              className={`relative flex flex-col items-center justify-center min-h-[48px] py-1.5 rounded-xl transition-all duration-150 active:scale-95 ${
                 isActive ? 'text-[#22402C]' : 'text-[#6B655D] hover:text-[#2E261E]'
               }`}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0.5 w-6 h-[3px] rounded-full bg-[#C59B52]"
+                />
+              )}
               <Icon
-                className={`w-[20px] h-[20px] ${
-                  isActive && item.id === 'home' ? 'fill-[#22402C]/15' : ''
+                className={`w-[20px] h-[20px] transition-transform duration-150 ${
+                  isActive ? 'scale-105' : ''
                 }`}
                 strokeWidth={isActive ? 2.2 : 1.75}
               />
               <span
-                className={`text-[10px] sm:text-[11px] mt-1 tracking-tight whitespace-nowrap ${
+                className={`text-[10.5px] mt-1 tracking-tight whitespace-nowrap ${
                   isActive ? 'font-semibold text-[#22402C]' : 'font-medium'
                 }`}
               >
@@ -91,26 +88,28 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     label: string;
     icon: React.ReactNode;
   }> = [
-    { screen: 'home', label: 'Início', icon: <Home className="w-[18px] h-[18px]" /> },
-    { screen: 'journey', label: 'Leitura', icon: <BookOpen className="w-[18px] h-[18px]" /> },
-    { screen: 'prayers', label: 'Orações', icon: <PrayingHandsIcon className="w-[18px] h-[18px]" /> },
-    { screen: 'myjourney', label: 'Minha Jornada', icon: <Sprout className="w-[18px] h-[18px]" /> },
-    { screen: 'favorites', label: 'Favoritos', icon: <Heart className="w-[18px] h-[18px]" /> },
+    { screen: 'home', label: 'Início', icon: <Home className="w-[18px] h-[18px]" strokeWidth={1.85} /> },
+    { screen: 'journey', label: 'Leitura', icon: <BookOpen className="w-[18px] h-[18px]" strokeWidth={1.85} /> },
+    { screen: 'prayers', label: 'Orações', icon: <PrayingHandsIcon className="w-[18px] h-[18px]" strokeWidth={1.85} /> },
+    { screen: 'myjourney', label: 'Minha Jornada', icon: <Sprout className="w-[18px] h-[18px]" strokeWidth={1.85} /> },
+    { screen: 'favorites', label: 'Favoritos', icon: <Heart className="w-[18px] h-[18px]" strokeWidth={1.85} /> },
   ];
 
+  const progressPercent = Math.round((completedCount / 21) * 100);
+
   return (
-    <aside className="hidden md:flex md:flex-col md:w-64 lg:w-72 shrink-0 bg-[#FAF8F4] border-r border-[#E6E0D4] min-h-screen sticky top-0 h-screen px-5 py-6 justify-between">
+    <aside className="hidden md:flex md:flex-col md:w-64 lg:w-72 shrink-0 bg-gradient-to-b from-[#FAF8F4] via-[#FAF7F1] to-[#F4EFE4] border-r border-[#E6DFD1] min-h-screen sticky top-0 h-screen px-5 py-6 justify-between">
       <div>
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="flex items-center gap-3 text-left w-full mb-7 group"
+          className="flex items-center gap-3 text-left w-full mb-7 group rounded-2xl p-1.5 -mx-1.5 hover:bg-[#F1EBE0]/60 transition-colors"
         >
-          <div className="w-10 h-10 rounded-2xl bg-[#22402C] flex items-center justify-center text-[#FAF8F4] shrink-0">
-            <Sparkles className="w-5 h-5 text-[#C59B52]" />
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#22402C] to-[#172C1E] border border-[#C59B52]/40 flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(34,64,44,0.18)]">
+            <DoveEmblem className="w-6 h-6" color="#E8CFA1" />
           </div>
           <div className="min-w-0">
-            <span className="font-serif text-[19px] font-semibold text-[#2E261E] leading-tight block">
+            <span className="font-serif text-[19px] font-semibold text-[#2E261E] leading-tight block group-hover:text-[#22402C] transition-colors">
               Encontrando a Paz com Deus
             </span>
             <span className="text-xs text-[#6B655D] mt-0.5 block">
@@ -119,7 +118,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           </div>
         </button>
 
-        <nav aria-label="Menu principal" className="space-y-1">
+        <nav aria-label="Menu principal" className="space-y-1.5">
           {primaryLinks.map((item) => {
             const active = activeScreen === item.screen;
             return (
@@ -127,30 +126,33 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 key={item.screen}
                 type="button"
                 onClick={() => onNavigate(item.screen)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${
+                className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-sm transition-all duration-150 whitespace-nowrap active:scale-[0.98] ${
                   active
-                    ? 'bg-[#22402C] text-white font-medium shadow-xs'
-                    : 'text-[#2E261E] hover:bg-[#EFECE4]'
+                    ? 'bg-[#22402C] text-white font-semibold shadow-[0_6px_16px_rgba(34,64,44,0.2)]'
+                    : 'text-[#2E261E] hover:bg-[#EFECE4]/80 font-medium'
                 }`}
               >
-                {item.icon}
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className={active ? 'text-[#E8CFA1]' : 'text-[#4B684E]'}>{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {active && (
+                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#E8CFA1] shrink-0" />
+                )}
               </button>
             );
           })}
         </nav>
 
-        <div className="my-5 border-t border-[#E6E0D4]" />
-
-
+        <div className="my-5 border-t border-[#E6DFD1]" />
       </div>
 
-      <div className="space-y-3 pt-4 border-t border-[#E6E0D4]">
+      <div className="space-y-3 pt-4 border-t border-[#E6DFD1]">
         <PWAInstallButton />
         <button
           type="button"
           onClick={() => onNavigate('myjourney')}
-          className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-white border border-[#EAE4D9] hover:border-[#22402C]/30 transition-colors text-left"
+          className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white border border-[#E5DEC9] hover:border-[#C59B52] transition-all text-left shadow-[0_2px_10px_rgba(34,64,44,0.04)] active:scale-[0.98]"
         >
           <UserAvatar
             name={user.name}
@@ -158,11 +160,18 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             sizeClass="w-10 h-10"
             textClass="text-base"
           />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <p className="text-sm font-semibold text-[#2E261E] truncate">{user.name}</p>
-            <p className="text-xs text-[#6B655D] tabular-nums">
-              Jornada: {completedCount}/21 dias
-            </p>
+            <div className="flex items-center justify-between text-[11px] text-[#6B655D] tabular-nums">
+              <span>Jornada de 21 dias</span>
+              <span className="font-semibold text-[#22402C]">{completedCount}/21</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#EDE7DA] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#22402C] to-[#C59B52] transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
           </div>
         </button>
       </div>

@@ -12,7 +12,8 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
-import { DoveEmblem } from '../components/BrandIcons';
+import { DiscreteCrossIcon, DoveEmblem } from '../components/BrandIcons';
+import { ResilientImage } from '../components/ResilientImage';
 import { ASSETS } from '../data/content';
 import { storageService } from '../services/storageService';
 import type { ScreenId, UserAccessStatus, UserProfile } from '../types/app';
@@ -246,27 +247,27 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
   return (
     <div className="min-h-screen w-full bg-[#F7F4EE] grid grid-cols-1 lg:grid-cols-2">
       {/* Visual Side Panel (Desktop) / Compact Header Banner (Mobile) */}
-      <div className="relative h-52 lg:h-auto lg:min-h-screen overflow-hidden bg-[#22402C]">
-        <img
+      <div className="relative h-56 lg:h-auto lg:min-h-screen overflow-hidden bg-[#22402C]">
+        <ResilientImage
           src={ASSETS.splashBg}
           alt="Cruz nas montanhas ao amanhecer"
-          referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#193020]/90 via-[#193020]/45 to-[#F5EFE4]/40"
+          className="absolute inset-0 bg-gradient-to-t from-[#15251A]/94 via-[#1E3325]/65 to-[#8E6928]/25"
         />
 
-        <div className="absolute bottom-5 left-6 right-6 lg:bottom-12 lg:left-12 lg:right-12 text-white">
+        <div className="absolute bottom-6 left-6 right-6 lg:bottom-12 lg:left-12 lg:right-12 text-white">
           <div className="flex items-center gap-2.5 mb-2">
-            <DoveEmblem className="w-8 h-8 shrink-0" color="#FAF8F4" />
+            <DoveEmblem className="w-8 h-8 shrink-0" color="#E8CFA1" />
             <span className="font-serif italic text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight">
               Encontrando a Paz com Deus
             </span>
           </div>
-          <p className="text-xs uppercase tracking-wider text-[#E8CFA1] font-medium mb-2">
-            Fé, oração e esperança
+          <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#E8CFA1] font-medium mb-2">
+            <DiscreteCrossIcon className="w-3.5 h-3.5 text-[#E8CFA1]" />
+            <span>Fé, oração e esperança</span>
           </p>
           <p className="text-sm lg:text-base text-white/90 max-w-md leading-relaxed">
             “Porque eu bem sei os planos que tenho para vós, diz o Senhor, planos de paz e não de mal.”
@@ -276,8 +277,8 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
       </div>
 
       {/* Form Panel */}
-      <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:px-16">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-[#EAE4D9] p-6 sm:p-8 shadow-[0_4px_24px_rgba(34,64,44,0.06)]">
+      <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:px-16 bg-gradient-to-b from-[#FBF8F1] to-[#F4EFE4]">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5DEC9] p-6 sm:p-8 shadow-[0_12px_36px_rgba(34,64,44,0.08)]">
           {pendingAuth ? (
             <div className="space-y-6 animate-fade-in">
               <div className="rounded-2xl bg-[#E8F0E8] border border-[#C6DAC7] p-5 flex items-start gap-3">

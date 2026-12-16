@@ -1,9 +1,10 @@
 import React from 'react';
 
-export const DoveEmblem: React.FC<{ className?: string; color?: string }> = ({
-  className = 'w-10 h-10',
-  color = '#FAF8F4',
-}) => (
+export const DoveEmblem: React.FC<{
+  className?: string;
+  color?: string;
+  branchColor?: string;
+}> = ({ className = 'w-10 h-10', color = '#FAF8F4', branchColor = '#C59B52' }) => (
   <svg
     viewBox="0 0 64 64"
     fill="none"
@@ -19,21 +20,41 @@ export const DoveEmblem: React.FC<{ className?: string; color?: string }> = ({
     {/* Olive branch */}
     <path
       d="M47 21.5C50.5 22.8 53.8 25.4 56 28.5M50.5 23.5C51.6 21.6 53.2 20.4 55 20M53.2 25.8C55 24.9 56.8 24.8 58.2 25.5"
-      stroke="#5C7C5E"
+      stroke={branchColor}
       strokeWidth="2.2"
       strokeLinecap="round"
     />
   </svg>
 );
 
-export const PrayingHandsIcon: React.FC<{ className?: string }> = ({
+export const DiscreteCrossIcon: React.FC<{
+  className?: string;
+  strokeWidth?: number;
+}> = ({ className = 'w-4 h-4', strokeWidth = 1.8 }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M12 3v18" />
+    <path d="M7 9h10" />
+  </svg>
+);
+
+export const PrayingHandsIcon: React.FC<{ className?: string; strokeWidth?: number }> = ({
   className = 'w-6 h-6',
+  strokeWidth = 1.75,
 }) => (
   <svg
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.75"
+    strokeWidth={strokeWidth}
     strokeLinecap="round"
     strokeLinejoin="round"
     className={className}
