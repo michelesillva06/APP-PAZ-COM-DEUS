@@ -28,6 +28,7 @@ import {
 import { ASSETS } from '../data/content';
 import { ALL_EBOOK_ITEMS } from '../data/ebookContent';
 import {
+  getFriendlyAudioErrorMessage,
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
   isRetryableAudioError,
@@ -360,10 +361,10 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
       setPlayingPrayerId(null);
       setCardAudioError({
         id: prayer.id,
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível preparar o áudio. Tente novamente.',
+        message: getFriendlyAudioErrorMessage(
+          err,
+          'Não foi possível preparar o áudio. Tente novamente.'
+        ),
         retryable: isRetryableAudioError(err),
       });
     } finally {

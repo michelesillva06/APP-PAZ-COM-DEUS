@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   APP_VERSION,
+  AUDIO_UNAVAILABLE_LINK_MESSAGE,
   getOrGenerateTtsAudio,
   isTtsConfigured,
   mapTtsErrorToHttp,
@@ -122,8 +123,7 @@ async function startServer() {
     try {
       if (!isTtsConfigured()) {
         res.status(503).json({
-          error:
-            'O áudio ainda não foi ativado neste link. Continue lendo normalmente por aqui.',
+          error: AUDIO_UNAVAILABLE_LINK_MESSAGE,
         });
         return;
       }

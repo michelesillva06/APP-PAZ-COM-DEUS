@@ -30,6 +30,7 @@ import {
 import { ASSETS } from '../data/content';
 import { ALL_EBOOK_ITEMS } from '../data/ebookContent';
 import {
+  getFriendlyAudioErrorMessage,
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
   isRetryableAudioError,
@@ -250,10 +251,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       loadedEncouragementScriptRef.current = null;
       setEncouragementAudioStatus('idle');
       setEncouragementAudioError({
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível preparar o áudio. Tente novamente.',
+        message: getFriendlyAudioErrorMessage(
+          err,
+          'Não foi possível preparar o áudio. Tente novamente.'
+        ),
         retryable: isRetryableAudioError(err),
       });
     }

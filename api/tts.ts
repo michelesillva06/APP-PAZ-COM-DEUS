@@ -1,4 +1,5 @@
 import {
+  AUDIO_UNAVAILABLE_LINK_MESSAGE,
   getOrGenerateTtsAudio,
   isTtsConfigured,
   mapTtsErrorToHttp,
@@ -18,60 +19,57 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!isTtsConfigured()) {
-    return Response.json(
-      {
-        error:
-          'O áudio ainda não foi ativado neste link. Continue lendo normalmente por aqui.',
-      },
-      {
-        status: 503,
-        headers: { 'Cache-Control': 'no-store' },
-      }
-    );
-  }
-
-  let body: { text?: unknown; responseMode?: unknown } = {};
   try {
-    body = (await request.json()) as { text?: unknown; responseMode?: unknown };
-  } catch {
-    return Response.json(
-      { error: 'Pedido de áudio inválido. Tente novamente.' },
-      {
-        status: 400,
-        headers: { 'Cache-Control': 'no-store' },
-      }
-    );
-  }
+    if (!isTtsConfigured()) {
+      return Response.json(
+        { error: AUDIO_UNAVAILABLE_LINK_MESSAGE },
+        {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        }
+      );
+    }
 
-  const text =
-    typeof body?.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
+    let body: { text?: unknown; responseMode?: unknown } = {};
+    try {
+      body = (await request.json()) as { text?: unknown; responseMode?: unknown };
+    } catch {
+      return Response.json(
+        { error: 'Pedido de áudio inválido. Tente novamente.' },
+        {
+          status: 400,
+          headers: { 'Cache-Control': 'no-store' },
+        }
+      );
+    }
 
-  if (!text) {
-    return Response.json(
-      { error: 'Informe o texto para narração.' },
-      {
-        status: 400,
-        headers: { 'Cache-Control': 'no-store' },
-      }
-    );
-  }
+    const text =
+      typeof body?.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
 
-  if (text.length > 8000) {
-    return Response.json(
-      { error: 'Texto longo demais para narração em um único áudio.' },
-      {
-        status: 400,
-        headers: { 'Cache-Control': 'no-store' },
-      }
-    );
-  }
+    if (!text) {
+      return Response.json(
+        { error: 'Informe o texto para narração.' },
+        {
+          status: 400,
+          headers: { 'Cache-Control': 'no-store' },
+        }
+      );
+    }
 
-  const acceptHeader = request.headers.get('accept') || '';
-  const wantsBinary =
-    body?.responseMode === 'binary' || acceptHeader.includes('audio/');
+    if (text.length > 8000) {
+      return Response.json(
+        { error: 'Texto longo demais para narração em um único áudio.' },
+        {
+          status: 400,
+          headers: { 'Cache-Control': 'no-store' },
+        }
+      );
+    }
 
-  try {
+    const acceptHeader = request.headers.get('accept') || '';
+    const wantsBinary =
+      body?.responseMode === 'binary' || acceptHeader.includes('audio/');
+
     const entry = await getOrGenerateTtsAudio(text);
 
     if (wantsBinary) {

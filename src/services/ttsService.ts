@@ -14,6 +14,79 @@ export class TtsError extends Error {
   }
 }
 
+export const AUDIO_UNAVAILABLE_LINK_MESSAGE =
+  'O áudio ainda não está ativo neste link. Abra o link novo do aplicativo que será enviado após a publicação, ou continue lendo normalmente por aqui.';
+
+function sanitizeAudioErrorText(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes('[object object]') ||
+    trimmed.startsWith('{') ||
+    trimmed.startsWith('[') ||
+    trimmed.startsWith('<') ||
+    lower.includes('function_invocation') ||
+    lower.includes('a server error') ||
+    lower.includes('internal server error') ||
+    lower.includes('gemini_api_key') ||
+    lower.includes('syntaxerror') ||
+    lower.includes('referenceerror') ||
+    lower.includes('typeerror') ||
+    lower.includes('econnrefused')
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+function extractServerErrorMessage(payload: unknown): string {
+  if (!payload) return '';
+  if (typeof payload === 'string') {
+    return sanitizeAudioErrorText(payload, '');
+  }
+  if (typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    if (typeof obj.error === 'string') {
+      return sanitizeAudioErrorText(obj.error, '');
+    }
+    if (obj.error && typeof obj.error === 'object') {
+      const nested = obj.error as Record<string, unknown>;
+      const nestedMsg =
+        (typeof nested.message === 'string' && nested.message) ||
+        (typeof nested.error === 'string' && nested.error) ||
+        '';
+      const cleaned = sanitizeAudioErrorText(nestedMsg, '');
+      if (cleaned) return cleaned;
+    }
+    if (typeof obj.message === 'string') {
+      return sanitizeAudioErrorText(obj.message, '');
+    }
+  }
+  return '';
+}
+
+export function getFriendlyAudioErrorMessage(
+  err: unknown,
+  fallback = 'Não foi possível preparar o áudio agora. Tente novamente.'
+): string {
+  if (err instanceof TtsError) {
+    return sanitizeAudioErrorText(err.message, fallback);
+  }
+  if (err instanceof Error) {
+    return sanitizeAudioErrorText(err.message, fallback);
+  }
+  if (typeof err === 'string') {
+    return sanitizeAudioErrorText(err, fallback);
+  }
+  if (err && typeof err === 'object') {
+    const extracted = extractServerErrorMessage(err);
+    if (extracted) return extracted;
+  }
+  return fallback;
+}
+
 export function isRetryableAudioError(err: unknown): boolean {
   if (err instanceof TtsError) {
     return err.retryable;
@@ -415,8 +488,8 @@ async function fetchTtsBlobFromServer(
       if (!response.ok) {
         let serverMsg = '';
         if (contentType.includes('application/json')) {
-          const errPayload = (await response.json().catch(() => ({}))) as { error?: string };
-          serverMsg = errPayload.error || '';
+          const errPayload = await response.json().catch(() => null);
+          serverMsg = extractServerErrorMessage(errPayload);
         }
 
         if (
@@ -425,11 +498,7 @@ async function fetchTtsBlobFromServer(
           response.status === 501 ||
           contentType.includes('text/html')
         ) {
-          throw new TtsError(
-            'no-server',
-            false,
-            'O áudio ainda não está ativo neste link. Abra o link novo do aplicativo que será enviado após a publicação, ou continue lendo normalmente por aqui.'
-          );
+          throw new TtsError('no-server', false, AUDIO_UNAVAILABLE_LINK_MESSAGE);
         }
 
         if (response.status === 429) {
@@ -437,17 +506,12 @@ async function fetchTtsBlobFromServer(
             'rate-limit',
             true,
             serverMsg ||
-              'O limite diário gratuito de geração de novos áudios foi atingido neste momento. Áudios já salvos neste aparelho continuam tocando normalmente.'
+              'O limite diário gratuito de geração de novos áudios foi atingido neste momento. Áudios já salvos neste aparelho continuam tocando normalmente; tente novamente mais tarde.'
           );
         }
 
         if (response.status === 503 || response.status === 401 || response.status === 403) {
-          throw new TtsError(
-            'config',
-            false,
-            serverMsg ||
-              'O áudio ainda não está ativo neste servidor. Continue lendo normalmente por aqui.'
-          );
+          throw new TtsError('config', false, AUDIO_UNAVAILABLE_LINK_MESSAGE);
         }
 
         // Retry once on transient 5xx errors
@@ -477,34 +541,34 @@ async function fetchTtsBlobFromServer(
       }
 
       if (contentType.includes('application/json')) {
-        const payload = (await response.json().catch(() => ({}))) as {
-          audioBase64?: string;
-          mimeType?: string;
-          error?: string;
-        };
-        if (!payload.audioBase64) {
+        const payload = (await response.json().catch(() => null)) as {
+          audioBase64?: unknown;
+          mimeType?: unknown;
+          error?: unknown;
+        } | null;
+        if (!payload || typeof payload.audioBase64 !== 'string' || !payload.audioBase64) {
+          const payloadMsg = extractServerErrorMessage(payload);
           throw new TtsError(
             'playback',
             true,
-            payload.error || 'O áudio não retornou conteúdo válido. Tente novamente.'
+            payloadMsg || 'O áudio não retornou conteúdo válido. Tente novamente.'
           );
         }
-        const mimeType = payload.mimeType || 'audio/mpeg';
+        const mimeType =
+          typeof payload.mimeType === 'string' && payload.mimeType.startsWith('audio/')
+            ? payload.mimeType
+            : 'audio/mpeg';
         const blob = base64ToBlob(payload.audioBase64, mimeType);
         return { blob, mimeType };
       }
 
       // Unexpected HTML or non-audio response (e.g., static hosting SPA fallback)
-      throw new TtsError(
-        'no-server',
-        false,
-        'O áudio ainda não está ativo neste link. Abra o link novo do aplicativo que será enviado após a publicação, ou continue lendo normalmente por aqui.'
-      );
+      throw new TtsError('no-server', false, AUDIO_UNAVAILABLE_LINK_MESSAGE);
     } catch (err: unknown) {
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
-      if (err instanceof TtsError && !err.retryable) {
+      if (err instanceof TtsError) {
         throw err;
       }
 
@@ -542,12 +606,13 @@ async function fetchTtsBlobFromServer(
           'Sem conexão estável com o servidor de áudio. Verifique sua internet e toque em "Tentar novamente".'
         );
       }
-      if (err instanceof Error) {
+      if (err instanceof TtsError) {
         throw err;
       }
-      throw (
-        lastError ||
-        new TtsError('network', true, 'Não foi possível carregar o áudio. Tente novamente.')
+      throw new TtsError(
+        'network',
+        true,
+        getFriendlyAudioErrorMessage(err, 'Não foi possível carregar o áudio. Tente novamente.')
       );
     } finally {
       window.clearTimeout(timeoutId);
@@ -555,7 +620,10 @@ async function fetchTtsBlobFromServer(
     }
   }
 
-  throw lastError || new Error('Não foi possível carregar o áudio. Tente novamente.');
+  throw (
+    lastError ||
+    new TtsError('network', true, 'Não foi possível carregar o áudio. Tente novamente.')
+  );
 }
 
 export async function getPrayerAudioResult(

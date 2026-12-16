@@ -3,6 +3,7 @@ import { Loader2, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import {
   clearAudioPosition,
   formatAudioTime,
+  getFriendlyAudioErrorMessage,
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
   isRetryableAudioError,
@@ -238,10 +239,10 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
             if ((err as { name?: string })?.name === 'AbortError') return;
             setStatus('idle');
             setErrorState({
-              message:
-                err instanceof Error
-                  ? err.message
-                  : 'Não foi possível continuar o próximo trecho do áudio.',
+              message: getFriendlyAudioErrorMessage(
+                err,
+                'Não foi possível continuar o próximo trecho do áudio.'
+              ),
               retryable: isRetryableAudioError(err),
             });
           });
@@ -269,10 +270,10 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
                   loadedTextRef.current = null;
                   setStatus('idle');
                   setErrorState({
-                    message:
-                      err instanceof Error
-                        ? err.message
-                        : 'Não foi possível reproduzir o áudio neste aparelho. Tente novamente.',
+                    message: getFriendlyAudioErrorMessage(
+                      err,
+                      'Não foi possível reproduzir o áudio neste aparelho. Tente novamente.'
+                    ),
                     retryable: isRetryableAudioError(err),
                   });
                 }
@@ -381,10 +382,10 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
       loadedTextRef.current = null;
       setStatus('idle');
       setErrorState({
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível preparar o áudio agora. Tente novamente.',
+        message: getFriendlyAudioErrorMessage(
+          err,
+          'Não foi possível preparar o áudio agora. Tente novamente.'
+        ),
         retryable: isRetryableAudioError(err),
       });
     }

@@ -3,12 +3,14 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
-import { Mp3Encoder } from '@breezystack/lamejs';
 
 export const APP_VERSION = '2026-12-16-mobile-audio';
 export const FIXED_VOICE_NAME = 'Charon';
 export const FIXED_VOICE_STYLE =
   'Warm, calm, soothing, reverent Brazilian Portuguese adult male voice (35 to 40 years old), speaking naturally in pt-BR with gentle pacing and spiritual depth';
+
+export const AUDIO_UNAVAILABLE_LINK_MESSAGE =
+  'O áudio ainda não está ativo neste link. Abra o link novo do aplicativo que será enviado após a publicação, ou continue lendo normalmente por aqui.';
 
 export interface CachedAudioEntry {
   buffer: Buffer;
@@ -222,11 +224,31 @@ export function wrapPcmAsWav(
   return Buffer.concat([header, pcm]);
 }
 
-function getMp3EncoderCtor(): typeof Mp3Encoder {
-  if (typeof Mp3Encoder === 'function') {
-    return Mp3Encoder;
+type Mp3EncoderCtor = new (
+  channels: number,
+  sampleRate: number,
+  kbps: number
+) => {
+  encodeBuffer(left: Int16Array, right?: Int16Array): Int8Array;
+  flush(): Int8Array;
+};
+
+async function getMp3EncoderCtor(): Promise<Mp3EncoderCtor> {
+  try {
+    const mod = (await import('@breezystack/lamejs')) as unknown as {
+      Mp3Encoder?: Mp3EncoderCtor;
+      default?: { Mp3Encoder?: Mp3EncoderCtor };
+    };
+    if (typeof mod?.Mp3Encoder === 'function') {
+      return mod.Mp3Encoder;
+    }
+    if (typeof mod?.default?.Mp3Encoder === 'function') {
+      return mod.default.Mp3Encoder;
+    }
+  } catch {
+    // fall through to global fallback
   }
-  const globalCtor = (globalThis as { lamejs?: { Mp3Encoder?: typeof Mp3Encoder } }).lamejs
+  const globalCtor = (globalThis as { lamejs?: { Mp3Encoder?: Mp3EncoderCtor } }).lamejs
     ?.Mp3Encoder;
   if (typeof globalCtor === 'function') {
     return globalCtor;
@@ -239,7 +261,7 @@ export async function encodePcmToMp3PureJs(
   sampleRate = 24000,
   channels = 1
 ): Promise<Buffer> {
-  const EncoderCtor = getMp3EncoderCtor();
+  const EncoderCtor = await getMp3EncoderCtor();
   const safeChannels = channels === 2 ? 2 : 1;
   const totalSamples = Math.floor(pcm.length / 2);
 
@@ -456,8 +478,7 @@ export function mapTtsErrorToHttp(err: unknown): {
   if (err instanceof TtsMissingConfigError) {
     return {
       status: 503,
-      message:
-        'O áudio ainda não foi ativado neste link. Continue lendo normalmente por aqui.',
+      message: AUDIO_UNAVAILABLE_LINK_MESSAGE,
     };
   }
 
@@ -471,8 +492,7 @@ export function mapTtsErrorToHttp(err: unknown): {
   if (lower.includes('missing_gemini_api_key')) {
     return {
       status: 503,
-      message:
-        'O áudio ainda não foi ativado neste link. Continue lendo normalmente por aqui.',
+      message: AUDIO_UNAVAILABLE_LINK_MESSAGE,
     };
   }
 
@@ -496,8 +516,7 @@ export function mapTtsErrorToHttp(err: unknown): {
     console.error('Gemini TTS auth/permission error:', rawStatus);
     return {
       status: 503,
-      message:
-        'O áudio ainda não está ativo neste servidor. Continue lendo normalmente por aqui.',
+      message: AUDIO_UNAVAILABLE_LINK_MESSAGE,
     };
   }
 
