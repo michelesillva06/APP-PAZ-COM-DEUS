@@ -454,7 +454,7 @@ export const MyJourneyScreen: React.FC<MyJourneyScreenProps> = ({
       <footer className="pt-2 pb-1 text-center">
         <p className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#7D756B]">
           <DiscreteCrossIcon className="w-3 h-3 text-[#C59B52]" />
-          <span>Versão 16/12/2026 — áudio móvel</span>
+          <span>Versão 16/12/2026 — áudios gravados</span>
         </p>
       </footer>
     </div>

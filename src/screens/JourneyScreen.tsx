@@ -23,6 +23,7 @@ import {
   EBOOK_OUTRO_ITEMS,
   type EbookItem,
 } from '../data/ebookContent';
+import { getDayAudioId } from '../data/offlineAudioCatalog';
 import type { FavoriteItem, ReadingHistoryItem } from '../types/app';
 import type { SharePayload } from '../utils/shareCardGenerator';
 
@@ -537,6 +538,11 @@ export const JourneyScreen: React.FC<JourneyScreenProps> = ({
                   <AudioPlayerBar
                     key={selectedItem.id}
                     textToRead={fullFullText}
+                    audioId={
+                      selectedItem.type === 'day' && selectedItem.dayNumber
+                        ? getDayAudioId(selectedItem.dayNumber)
+                        : undefined
+                    }
                     title={selectedItem.title}
                   />
 

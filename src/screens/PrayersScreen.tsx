@@ -27,6 +27,7 @@ import {
 } from '../data/appCompanionContent';
 import { ASSETS } from '../data/content';
 import { ALL_EBOOK_ITEMS } from '../data/ebookContent';
+import { getPrayerAudioId } from '../data/offlineAudioCatalog';
 import {
   getFriendlyAudioErrorMessage,
   getPrayerAudioResult,
@@ -306,6 +307,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
       const prayerScript = buildAudioScript(prayer);
       const result = await getPrayerAudioResult(prayerScript, 'Charon', controller.signal, {
         forceRefresh,
+        audioId: getPrayerAudioId(prayer.id),
       });
       if (controller.signal.aborted) return;
 
@@ -823,6 +825,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                     <AudioPlayerBar
                       key={activePrayer.id}
                       textToRead={prayerFullText}
+                      audioId={getPrayerAudioId(activePrayer.id)}
                       title={activePrayer.title}
                     />
 

@@ -29,11 +29,13 @@ import {
 } from '../data/appCompanionContent';
 import { ASSETS } from '../data/content';
 import { ALL_EBOOK_ITEMS } from '../data/ebookContent';
+import { buildEbookDaySpeechText, getDayAudioId } from '../data/offlineAudioCatalog';
 import {
   getFriendlyAudioErrorMessage,
   getPrayerAudioResult,
   invalidatePrayerAudioCache,
   isRetryableAudioError,
+  prefetchPriorityOfflineAudios,
   prepareAudioElementForMobile,
   unlockMobileAudio,
 } from '../services/ttsService';
@@ -116,14 +118,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const isMsgFav = favorites.some((f) => f.id === nextUnreadDay.id && f.type === 'devotional');
 
-  const fullTextToRead = [
-    nextUnreadDay.title,
-    nextUnreadDay.bibleRef || '',
-    ...nextUnreadDay.message,
-    nextUnreadDay.heartQuote,
-  ].join('. ');
+  const fullDayAudioId = getDayAudioId(currentDayNumber);
+  const fullTextToRead =
+    buildEbookDaySpeechText(currentDayNumber) ||
+    [
+      nextUnreadDay.title,
+      nextUnreadDay.bibleRef || '',
+      ...nextUnreadDay.message,
+      nextUnreadDay.heartQuote,
+    ].join('. ');
 
   const encouragementScript = `Mensagem diária de ânimo, Dia ${currentDayNumber}. ${nextUnreadDay.heartQuote}. ${dailyEncouragement}`;
+
+  useEffect(() => {
+    prefetchPriorityOfflineAudios();
+  }, []);
 
   useEffect(() => {
     encouragementAbortRef.current?.abort();
@@ -492,7 +501,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </section>
 
           {/* Featured Audio Player */}
-          <AudioPlayerBar textToRead={fullTextToRead} title={nextUnreadDay.title} />
+          <AudioPlayerBar
+            textToRead={fullTextToRead}
+            audioId={fullDayAudioId}
+            title={nextUnreadDay.title}
+          />
 
           {/* Mensagem diária de ânimo */}
           <section

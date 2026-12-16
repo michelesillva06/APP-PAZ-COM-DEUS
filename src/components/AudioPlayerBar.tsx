@@ -20,6 +20,7 @@ import {
 
 interface AudioPlayerBarProps {
   textToRead: string;
+  audioId?: string;
   title?: string;
 }
 
@@ -30,7 +31,7 @@ const RATE_OPTIONS: Array<{ value: PlaybackRate; label: string }> = [
   { value: 1.5, label: '1,5x' },
 ];
 
-export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) => {
+export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead, audioId }) => {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'playing' | 'paused'>('idle');
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -138,6 +139,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
       if (!segUrl) {
         const result = await getPrayerAudioResult(segText, 'Charon', controller.signal, {
           forceRefresh: options?.forceRefresh,
+          audioId: segmentsRef.current.length === 1 ? audioId : undefined,
         });
         if (controller.signal.aborted) return;
         segUrl = result.url;
@@ -311,7 +313,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead }) =>
         throw playErr;
       }
     },
-    [rate, textToRead]
+    [audioId, rate, textToRead]
   );
 
   const startPlayback = async (options?: { forceRefresh?: boolean }) => {

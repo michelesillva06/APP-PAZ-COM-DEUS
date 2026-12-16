@@ -1,3 +1,8 @@
+import {
+  getPriorityPrefetchAudioUrls,
+  resolveRecordedAudioAsset,
+} from '../data/offlineAudioCatalog';
+
 export type VoiceId = 'Charon' | 'Kore' | 'Zephyr';
 export type PlaybackRate = 0.75 | 1 | 1.25 | 1.5;
 export type TtsErrorKind = 'no-server' | 'rate-limit' | 'network' | 'config' | 'playback' | 'empty';
@@ -626,11 +631,110 @@ async function fetchTtsBlobFromServer(
   );
 }
 
+const OFFLINE_AUDIO_CACHE_NAME = 'paz-offline-audio-mp3';
+
+async function fetchRecordedAssetBlob(
+  publicUrl: string,
+  signal?: AbortSignal
+): Promise<{ blob: Blob; mimeType: string; fromCache: boolean } | null> {
+  if (typeof window === 'undefined') return null;
+
+  // 1. Check browser Cache Storage first (works completely offline)
+  if ('caches' in window) {
+    try {
+      const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
+      const cachedRes = await cache.match(publicUrl);
+      if (cachedRes && cachedRes.ok) {
+        const ct = (cachedRes.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('text/html')) {
+          const blob = await cachedRes.blob();
+          if (blob.size > 512) {
+            return {
+              blob,
+              mimeType: ct.split(';')[0] || 'audio/mpeg',
+              fromCache: true,
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore Cache Storage read errors
+    }
+  }
+
+  // 2. Fetch static recorded MP3 and persist in Cache Storage for offline use
+  try {
+    const response = await fetch(publicUrl, { signal });
+    if (!response.ok) return null;
+    const ct = (response.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html')) return null;
+
+    const resForCache = response.clone();
+    const blob = await response.blob();
+    if (blob.size <= 512) return null;
+
+    if ('caches' in window) {
+      void caches
+        .open(OFFLINE_AUDIO_CACHE_NAME)
+        .then((cache) => cache.put(publicUrl, resForCache))
+        .catch(() => {});
+    }
+
+    return {
+      blob,
+      mimeType: ct.split(';')[0] || 'audio/mpeg',
+      fromCache: false,
+    };
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      throw err;
+    }
+    return null;
+  }
+}
+
+let priorityPrefetchStarted = false;
+
+export function prefetchPriorityOfflineAudios(): void {
+  if (priorityPrefetchStarted || typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const urls = getPriorityPrefetchAudioUrls(2);
+  if (urls.length === 0) return;
+
+  priorityPrefetchStarted = true;
+  const run = async () => {
+    for (const url of urls) {
+      try {
+        if ('caches' in window) {
+          const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
+          const already = await cache.match(url);
+          if (already) continue;
+        }
+        await fetchRecordedAssetBlob(url);
+      } catch {
+        // ignore background prefetch failures
+      }
+    }
+  };
+
+  if ('requestIdleCallback' in window) {
+    (window as Window & { requestIdleCallback: (cb: () => void) => void }).requestIdleCallback(
+      () => {
+        void run();
+      }
+    );
+  } else {
+    globalThis.setTimeout(() => {
+      void run();
+    }, 2200);
+  }
+}
+
 export async function getPrayerAudioResult(
   text: string,
   voiceName: VoiceId = 'Charon',
   signal?: AbortSignal,
-  options?: { forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean; audioId?: string }
 ): Promise<AudioFetchResult> {
   const normalizedText = text.replace(/\s+/g, ' ').trim();
   if (!normalizedText) {
@@ -649,6 +753,26 @@ export async function getPrayerAudioResult(
     const memoryHit = clientAudioCache.get(cacheKey);
     if (memoryHit) {
       return { url: memoryHit.url, fromCache: true, mimeType: memoryHit.mimeType };
+    }
+
+    // Check pre-recorded static MP3 first (instant, zero API quota, offline-ready)
+    const recordedAsset = resolveRecordedAudioAsset(normalizedText, options?.audioId);
+    if (recordedAsset) {
+      const staticHit = await fetchRecordedAssetBlob(recordedAsset.publicUrl, signal);
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      if (staticHit) {
+        const url = registerMemoryUrl(cacheKey, staticHit.blob, staticHit.mimeType);
+        return { url, fromCache: true, mimeType: staticHit.mimeType };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new TtsError(
+          'network',
+          true,
+          'Este áudio ainda não foi salvo neste aparelho. Conecte-se à internet uma vez para baixá-lo.'
+        );
+      }
     }
 
     const idbHit = await readBlobFromIdb(cacheKey);
@@ -673,7 +797,7 @@ export async function getPrayerAudioUrl(
   text: string,
   voiceName: VoiceId = 'Charon',
   signal?: AbortSignal,
-  options?: { forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean; audioId?: string }
 ): Promise<string> {
   const res = await getPrayerAudioResult(text, voiceName, signal, options);
   return res.url;
@@ -724,6 +848,10 @@ export function clearAudioCache(): void {
     } catch {
       // ignore storage errors
     }
+  }
+
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    void caches.delete(OFFLINE_AUDIO_CACHE_NAME).catch(() => {});
   }
 
   void openAudioDb().then((db) => {
