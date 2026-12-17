@@ -1,21 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  BatteryLow,
-  CalendarClock,
+  ChevronRight,
   Compass,
   Heart,
   Loader2,
   Pause,
   Play,
-  Receipt,
   RotateCcw,
   Search,
   Share2,
-  Sun,
-  Users,
-  Wallet,
-  Wind,
   X,
 } from 'lucide-react';
 import { AudioPlayerBar } from '../components/AudioPlayerBar';
@@ -65,26 +59,52 @@ interface UnifiedPrayerDetail {
   imageUrl: string;
 }
 
-function getSituationalIcon(id: string) {
-  switch (id) {
-    case 'sit-crise-financeira':
-      return Wallet;
-    case 'sit-dividas':
-      return Receipt;
-    case 'sit-contas-fim-mes':
-      return CalendarClock;
-    case 'sit-medo-futuro':
-      return Compass;
-    case 'sit-conflitos-familia':
-      return Users;
-    case 'sit-perda-paz':
-      return Wind;
-    case 'sit-cansaco-desistir':
-      return BatteryLow;
-    case 'sit-gratidao-melhora':
-      return Sun;
+function getEbookPrayerImage(dayNumber?: number, fallback?: string): string {
+  switch (dayNumber) {
+    case 1:
+      return ASSETS.morningHorizon;
+    case 2:
+      return ASSETS.prayerNightPeace;
+    case 3:
+      return ASSETS.devotionalSprout;
+    case 4:
+      return ASSETS.prayerCalmWaters;
+    case 5:
+      return ASSETS.splashBg;
+    case 6:
+      return ASSETS.dailyBible;
+    case 7:
+      return ASSETS.prayerFamilyHome;
+    case 8:
+      return ASSETS.prayerCalmWaters;
+    case 9:
+      return ASSETS.challengeMountain;
+    case 10:
+      return ASSETS.morningHorizon;
+    case 11:
+      return ASSETS.prayerNightPeace;
+    case 12:
+      return ASSETS.prayerCalmWaters;
+    case 13:
+      return ASSETS.challengeMountain;
+    case 14:
+      return ASSETS.devotionalSprout;
+    case 15:
+      return ASSETS.dailyBible;
+    case 16:
+      return ASSETS.splashBg;
+    case 17:
+      return ASSETS.morningHorizon;
+    case 18:
+      return ASSETS.prayerFamilyHome;
+    case 19:
+      return ASSETS.prayerWorkProvision;
+    case 20:
+      return ASSETS.challengeMountain;
+    case 21:
+      return ASSETS.prayerCalmWaters;
     default:
-      return Compass;
+      return fallback || ASSETS.morningHorizon;
   }
 }
 
@@ -147,13 +167,15 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
     return ALL_EBOOK_ITEMS.filter((i) => i.type === 'day' && i.dayNumber).map((item) => ({
       id: `ebook-prayer-${item.dayNumber}`,
       title: `Dia ${item.dayNumber} — ${item.title.replace(/^DIA \d+ —\s*/, '')}`,
-      subtitle: item.subtitle || 'Encontrando a Paz com Deus',
+      subtitle: item.bibleRef
+        ? item.bibleRef.replace(/\s*—\s*Almeida.*$/, '')
+        : item.subtitle || 'Encontrando a Paz com Deus',
       category: 'Paz' as const,
       duration: '1 min',
       verseRef: item.bibleRef || 'Leitura bíblica do dia',
       verseText: item.heartQuote,
       body: item.prayer,
-      imageUrl: item.imageUrl || ASSETS.morningHorizon,
+      imageUrl: getEbookPrayerImage(item.dayNumber, item.imageUrl),
       themeGradient: 'from-[#22402C] via-[#193020] to-[#132018]',
     }));
   }, []);
@@ -397,7 +419,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:pb-12 animate-fade-in">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:pb-12 overflow-x-hidden animate-fade-in">
       <header className="flex items-center justify-between mb-5">
         <button
           type="button"
@@ -447,7 +469,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
         </div>
       ) : (
         <div className="space-y-12">
-          {/* Bloco 1: 21 orações reais do e-book */}
+          {/* Bloco 1: 21 orações reais do e-book com cartão com imagem */}
           {filteredEbookPrayers.length > 0 && (
             <section aria-label="Orações do e-book" className="space-y-4">
               <div>
@@ -459,7 +481,7 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                 {filteredEbookPrayers.map((prayer) => {
                   const detail = ebookToDetail(prayer);
                   const fav = isFav(prayer.id);
@@ -471,45 +493,30 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                     <div
                       key={prayer.id}
                       onClick={() => setActivePrayer(detail)}
-                      className="group rounded-3xl bg-white border border-[#E6DFD1] p-5 shadow-[0_3px_14px_rgba(34,64,44,0.04)] hover:border-[#C59B52] hover:shadow-[0_8px_22px_rgba(34,64,44,0.09)] transition-all cursor-pointer flex flex-col justify-between gap-4"
+                      className="group rounded-3xl bg-white border border-[#E6DFD1] p-3.5 sm:p-4 shadow-[0_4px_14px_rgba(34,64,44,0.05)] hover:border-[#C59B52] hover:shadow-[0_8px_22px_rgba(34,64,44,0.1)] transition-all cursor-pointer flex flex-col justify-between gap-3"
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <p className="text-[11px] font-medium text-[#8E6928] leading-snug">
-                            {prayer.subtitle}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleFavorite({
-                                id: prayer.id,
-                                type: 'prayer',
-                                title: prayer.title,
-                                subtitle: prayer.verseRef,
-                                verseRef: prayer.verseRef,
-                                fullText: prayer.body.join('\n\n'),
-                                imageUrl: prayer.imageUrl,
-                              });
-                            }}
-                            aria-label={fav ? 'Remover favorito' : 'Favoritar'}
-                            className={`w-10 h-10 -mt-1 -mr-1 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-90 ${
-                              fav
-                                ? 'bg-[#22402C] text-[#E8CFA1]'
-                                : 'bg-[#FAF8F4] text-[#6B655D] hover:bg-[#F4EFE4]'
-                            }`}
-                          >
-                            <Heart className={`w-4 h-4 ${fav ? 'fill-[#E8CFA1]' : ''}`} />
-                          </button>
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-[#22402C] border border-[#E6DFD1] shrink-0">
+                          <ResilientImage
+                            src={prayer.imageUrl}
+                            alt={prayer.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
                         </div>
 
-                        <h3 className="font-serif text-xl font-semibold text-[#2E261E] group-hover:text-[#22402C] transition-colors leading-snug">
-                          {prayer.title}
-                        </h3>
-                        <p className="text-xs text-[#6B655D] mt-1">{prayer.verseRef}</p>
-                        <p className="text-xs sm:text-sm text-[#6B655D] mt-2.5 line-clamp-2 italic leading-relaxed">
-                          {prayer.body[0]}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-serif text-[19px] sm:text-xl font-semibold text-[#2E261E] group-hover:text-[#22402C] transition-colors leading-snug line-clamp-2">
+                            {prayer.title}
+                          </h3>
+                          <p className="text-xs text-[#6B655D] mt-0.5 line-clamp-1">
+                            {prayer.subtitle}
+                          </p>
+                          <p className="text-[11.5px] text-[#8E6928] mt-1 line-clamp-1 italic">
+                            {prayer.body[0]}
+                          </p>
+                        </div>
+
+                        <ChevronRight className="w-5 h-5 text-[#8C8275] group-hover:text-[#22402C] group-hover:translate-x-0.5 transition-all shrink-0" />
                       </div>
 
                       {hasError && (
@@ -535,12 +542,12 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                         </div>
                       )}
 
-                      <div className="pt-3 border-t border-[#F2ECE1] flex items-center justify-between gap-2">
+                      <div className="pt-2.5 border-t border-[#F2ECE1] flex items-center justify-between gap-2">
                         <button
                           type="button"
                           disabled={isLoading}
                           onClick={(e) => handleCardListen(e, detail)}
-                          className={`min-h-[40px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+                          className={`min-h-[38px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
                             isPlaying
                               ? 'bg-[#22402C] text-white shadow-xs'
                               : 'bg-[#F4EFE4] hover:bg-[#EAE2D2] text-[#22402C]'
@@ -564,9 +571,30 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                           )}
                         </button>
 
-                        <span className="text-xs font-semibold text-[#22402C] group-hover:translate-x-0.5 transition-transform">
-                          Ler oração →
-                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite({
+                              id: prayer.id,
+                              type: 'prayer',
+                              title: prayer.title,
+                              subtitle: prayer.verseRef,
+                              verseRef: prayer.verseRef,
+                              fullText: prayer.body.join('\n\n'),
+                              imageUrl: prayer.imageUrl,
+                            });
+                          }}
+                          aria-label={fav ? 'Remover favorito' : 'Favoritar'}
+                          className={`min-h-[38px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-medium transition-all active:scale-95 ${
+                            fav
+                              ? 'bg-[#22402C] text-[#E8CFA1]'
+                              : 'bg-[#FAF8F4] text-[#6B655D] hover:bg-[#F4EFE4]'
+                          }`}
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${fav ? 'fill-[#E8CFA1]' : ''}`} />
+                          <span>{fav ? 'Favorita' : 'Favoritar'}</span>
+                        </button>
                       </div>
                     </div>
                   );
@@ -595,75 +623,42 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                 {filteredSituationalPrayers.map((sit) => {
                   const detail = situationalToDetail(sit);
                   const fav = isFav(sit.id);
                   const isLoading = loadingPrayerId === sit.id;
                   const isPlaying = playingPrayerId === sit.id;
                   const hasError = cardAudioError?.id === sit.id;
-                  const SitIcon = getSituationalIcon(sit.id);
 
                   return (
                     <div
                       key={sit.id}
                       onClick={() => setActivePrayer(detail)}
-                      className="group rounded-3xl bg-[#FFFDF9] border border-[#E5D7B8] p-5 shadow-[0_3px_14px_rgba(142,105,40,0.05)] hover:border-[#C59B52] hover:shadow-[0_8px_22px_rgba(142,105,40,0.1)] transition-all cursor-pointer flex flex-col justify-between gap-4"
+                      className="group rounded-3xl bg-[#FFFDF9] border border-[#E5D7B8] p-3.5 sm:p-4 shadow-[0_4px_14px_rgba(142,105,40,0.06)] hover:border-[#C59B52] hover:shadow-[0_8px_22px_rgba(142,105,40,0.12)] transition-all cursor-pointer flex flex-col justify-between gap-3"
                     >
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-[#F4EAD5] text-[#6B4F23] flex items-center justify-center shrink-0">
-                              <SitIcon className="w-5 h-5" />
-                            </div>
-                            <p className="text-xs font-medium text-[#6B4F23] leading-tight">
-                              {sit.situationTag} · Orientação do app
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleFavorite({
-                                id: sit.id,
-                                type: 'prayer',
-                                title: sit.title,
-                                subtitle: `${sit.situationTag} · ${sit.verseRef}`,
-                                verseRef: sit.verseRef,
-                                fullText: buildFavoriteFullText(detail),
-                                imageUrl: sit.imageUrl,
-                              });
-                            }}
-                            aria-label={fav ? 'Remover favorito' : 'Favoritar'}
-                            className={`w-10 h-10 -mt-1 -mr-1 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-90 ${
-                              fav
-                                ? 'bg-[#22402C] text-[#E8CFA1]'
-                                : 'bg-[#FAF8F4] text-[#6B655D] hover:bg-[#F4EFE4]'
-                            }`}
-                          >
-                            <Heart className={`w-4 h-4 ${fav ? 'fill-[#E8CFA1]' : ''}`} />
-                          </button>
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-[#22402C] border border-[#E5D7B8] shrink-0">
+                          <ResilientImage
+                            src={sit.imageUrl}
+                            alt={sit.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
                         </div>
 
-                        <div>
-                          <h3 className="font-serif text-xl font-semibold text-[#2E261E] group-hover:text-[#22402C] transition-colors leading-snug">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold text-[#8E6928] line-clamp-1">
+                            {sit.situationTag} · Orientação do aplicativo
+                          </p>
+                          <h3 className="font-serif text-[19px] sm:text-xl font-semibold text-[#2E261E] group-hover:text-[#22402C] transition-colors leading-snug line-clamp-2 mt-0.5">
                             {sit.title}
                           </h3>
-                          <p className="text-xs text-[#6B655D] mt-0.5">{sit.verseRef}</p>
-                        </div>
-
-                        <p className="text-xs sm:text-sm text-[#2E261E]/85 line-clamp-2 leading-relaxed">
-                          {sit.prayer[0]}
-                        </p>
-
-                        <div className="rounded-2xl bg-[#FAF6EC] border border-[#EADBC2] p-3.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#22402C] mb-0.5">
-                            Passo prático
-                          </p>
-                          <p className="text-xs text-[#6B655D] line-clamp-2 leading-relaxed">
-                            {sit.practicalStep}
+                          <p className="text-xs text-[#6B655D] mt-0.5 line-clamp-1">
+                            {sit.verseRef} · Inclui passo prático
                           </p>
                         </div>
+
+                        <ChevronRight className="w-5 h-5 text-[#8C8275] group-hover:text-[#22402C] group-hover:translate-x-0.5 transition-all shrink-0" />
                       </div>
 
                       {hasError && (
@@ -689,12 +684,12 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                         </div>
                       )}
 
-                      <div className="pt-3 border-t border-[#F1E8D5] flex items-center justify-between gap-2">
+                      <div className="pt-2.5 border-t border-[#F1E8D5] flex items-center justify-between gap-2">
                         <button
                           type="button"
                           disabled={isLoading}
                           onClick={(e) => handleCardListen(e, detail)}
-                          className={`min-h-[40px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+                          className={`min-h-[38px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
                             isPlaying
                               ? 'bg-[#22402C] text-white shadow-xs'
                               : 'bg-[#F4EFE4] hover:bg-[#EAE2D2] text-[#22402C]'
@@ -718,9 +713,30 @@ export const PrayersScreen: React.FC<PrayersScreenProps> = ({
                           )}
                         </button>
 
-                        <span className="text-xs font-semibold text-[#22402C] group-hover:translate-x-0.5 transition-transform">
-                          Ler e ver passo →
-                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite({
+                              id: sit.id,
+                              type: 'prayer',
+                              title: sit.title,
+                              subtitle: `${sit.situationTag} · ${sit.verseRef}`,
+                              verseRef: sit.verseRef,
+                              fullText: buildFavoriteFullText(detail),
+                              imageUrl: sit.imageUrl,
+                            });
+                          }}
+                          aria-label={fav ? 'Remover favorito' : 'Favoritar'}
+                          className={`min-h-[38px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-medium transition-all active:scale-95 ${
+                            fav
+                              ? 'bg-[#22402C] text-[#E8CFA1]'
+                              : 'bg-[#FAF8F4] text-[#6B655D] hover:bg-[#F4EFE4]'
+                          }`}
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${fav ? 'fill-[#E8CFA1]' : ''}`} />
+                          <span>{fav ? 'Favorita' : 'Favoritar'}</span>
+                        </button>
                       </div>
                     </div>
                   );

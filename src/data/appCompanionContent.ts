@@ -30,7 +30,7 @@ export const SITUATIONAL_PRAYERS: SituationalPrayer[] = [
     ],
     practicalStep:
       'Separe 15 minutos hoje para anotar apenas o que é essencial para a semana (alimentação, moradia e contas urgentes) e busque uma ação concreta de trabalho, venda ou apoio comunitário confiável.',
-    imageUrl: ASSETS.morningHorizon,
+    imageUrl: ASSETS.prayerWorkProvision,
   },
   {
     id: 'sit-dividas',
@@ -58,7 +58,7 @@ export const SITUATIONAL_PRAYERS: SituationalPrayer[] = [
     ],
     practicalStep:
       'Liste as três contas mais urgentes por data de vencimento, revise se há algum gasto pequeno que possa ser pausado esta semana e converse com transparência com quem divide as despesas em casa.',
-    imageUrl: ASSETS.devotionalSprout,
+    imageUrl: ASSETS.morningHorizon,
   },
   {
     id: 'sit-medo-futuro',
@@ -86,7 +86,7 @@ export const SITUATIONAL_PRAYERS: SituationalPrayer[] = [
     ],
     practicalStep:
       'Antes de responder em uma discussão hoje, respire fundo e faça uma pausa de cinco minutos; se o clima estiver calmo depois, convide a pessoa para uma conversa curta focada em ouvir com respeito.',
-    imageUrl: ASSETS.splashBg,
+    imageUrl: ASSETS.prayerFamilyHome,
   },
   {
     id: 'sit-perda-paz',
@@ -100,7 +100,7 @@ export const SITUATIONAL_PRAYERS: SituationalPrayer[] = [
     ],
     practicalStep:
       'Desligue notícias e notificações por 30 minutos hoje, respire devagar por dois minutos em silêncio e, se a ansiedade estiver constante ou atrapalhando o sono, considere procurar um médico ou psicólogo.',
-    imageUrl: ASSETS.morningHorizon,
+    imageUrl: ASSETS.prayerNightPeace,
   },
   {
     id: 'sit-cansaco-desistir',
@@ -114,7 +114,7 @@ export const SITUATIONAL_PRAYERS: SituationalPrayer[] = [
     ],
     practicalStep:
       'Reduza sua lista de hoje ao essencial, separe ao menos 20 minutos para descanso real ou sono mais cedo e compartilhe como você está se sentindo com uma pessoa de confiança ou profissional de saúde.',
-    imageUrl: ASSETS.dailyBible,
+    imageUrl: ASSETS.prayerCalmWaters,
   },
   {
     id: 'sit-gratidao-melhora',

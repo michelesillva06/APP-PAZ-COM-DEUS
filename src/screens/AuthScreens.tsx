@@ -13,6 +13,7 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ResilientImage } from '../components/ResilientImage';
 import { ASSETS } from '../data/content';
 import { storageService } from '../services/storageService';
@@ -362,8 +363,13 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
           <BottomOrganicWaves />
         </div>
 
+        {/* Discreet top-right Install button without breaking 100dvh spacing */}
+        <div className="relative z-20 w-full max-w-md mx-auto px-4 pt-[max(0.65rem,env(safe-area-inset-top))] flex justify-end shrink-0">
+          <PWAInstallButton variant="splash" />
+        </div>
+
         {/* Main centered mobile-first column sized with dvh/clamp so nothing ever clips */}
-        <div className="relative z-10 flex-1 min-h-0 w-full max-w-md mx-auto px-6 flex flex-col justify-between pt-[max(0.85rem,min(3.5dvh,2.5rem))] pb-[max(0.85rem,calc(env(safe-area-inset-bottom)+0.75rem))] [@media(min-height:760px)]:pb-9">
+        <div className="relative z-10 flex-1 min-h-0 w-full max-w-md mx-auto px-6 flex flex-col justify-between pt-[clamp(0.15rem,1.2dvh,0.9rem)] pb-[max(0.85rem,calc(env(safe-area-inset-bottom)+0.75rem))] [@media(min-height:760px)]:pb-9">
           {/* Upper Hero: Prominent glowing white dove with olive branch + "Paz com Deus" + subtitle */}
           <header className="flex flex-col items-center text-center animate-fade-in">
             <div className="relative flex items-center justify-center mb-[clamp(0.15rem,0.8dvh,0.4rem)]">
