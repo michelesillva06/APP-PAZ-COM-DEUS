@@ -1,4 +1,4 @@
-import { APP_VERSION, isTtsConfigured } from './_lib/ttsCore';
+import { APP_VERSION, isTtsConfigured } from './_lib/ttsCore.js';
 
 export async function GET(): Promise<Response> {
   return Response.json(

@@ -3,7 +3,7 @@ import {
   getOrGenerateTtsAudio,
   isTtsConfigured,
   mapTtsErrorToHttp,
-} from './_lib/ttsCore';
+} from './_lib/ttsCore.js';
 
 export async function GET(): Promise<Response> {
   return Response.json(
