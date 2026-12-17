@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   CheckCircle2,
@@ -12,7 +13,6 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
-import { DiscreteCrossIcon, DoveEmblem } from '../components/BrandIcons';
 import { ResilientImage } from '../components/ResilientImage';
 import { ASSETS } from '../data/content';
 import { storageService } from '../services/storageService';
@@ -30,15 +30,115 @@ interface AuthScreensProps {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const DoveWithOliveBranch: React.FC<{ className?: string }> = ({ className = 'w-20 h-14' }) => (
+  <svg
+    viewBox="0 0 116 74"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    className={className}
+  >
+    {/* Olive branch held in beak */}
+    <path
+      d="M74 28C82 23 92 17 103 11"
+      stroke="#364C2B"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+    />
+    <path d="M81 24C80 19 82 15 86 14C86 18 84 22 81 24Z" fill="#466037" />
+    <path d="M88 20C89 15 92 12 96 11C95 16 92 19 88 20Z" fill="#39502D" />
+    <path d="M86 22C91 22 95 23 97 27C92 27 88 25 86 22Z" fill="#466037" />
+    <path d="M96 15C97 10 100 7 104 7C103 11 100 14 96 15Z" fill="#4E6A3E" />
+    <path d="M94 17C99 17 103 18 106 21C101 21 97 19 94 17Z" fill="#364C2B" />
+
+    {/* Back wing */}
+    <path
+      d="M44 33C38 19 30 9 19 5C23 16 28 26 36 35L44 33Z"
+      fill="#F3EBDA"
+      fillOpacity="0.95"
+    />
+
+    {/* Tail feathers */}
+    <path
+      d="M27 45C18 47 10 52 5 59C13 58 22 55 30 50L27 45Z"
+      fill="#F6F0E3"
+    />
+    <path
+      d="M28 47C19 52 13 57 9 63C17 61 25 57 33 51L28 47Z"
+      fill="#FFFFFF"
+    />
+
+    {/* Dove body & head */}
+    <path
+      d="M25 46C31 37 42 33 54 32C59 31 61 26 65 24C69 22 73 24 75 27C77 28 79 28 80 29C78 31 75 31 73 32C71 39 65 47 55 51C45 55 34 54 25 46Z"
+      fill="#FFFFFF"
+    />
+
+    {/* Front sweeping wing */}
+    <path
+      d="M49 36C45 20 38 10 27 4C29 14 33 25 38 35C35 28 32 19 28 11C35 17 41 26 44 38L49 36Z"
+      fill="#FFFFFF"
+    />
+    <path
+      d="M52 36C51 22 46 12 38 6C41 16 44 27 46 38L52 36Z"
+      fill="#FAF5EB"
+    />
+
+    {/* Soft chest highlight & beak */}
+    <path d="M74 27.5L80.5 28.5L74.5 30.5Z" fill="#DFC394" />
+    <circle cx="70.5" cy="27.2" r="1.15" fill="#3B2514" />
+  </svg>
+);
+
+const BottomOrganicWaves: React.FC = () => (
+  <svg
+    viewBox="0 0 430 110"
+    preserveAspectRatio="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    className="w-full h-full block"
+  >
+    {/* Deep forest wave backdrop */}
+    <path
+      d="M0 44C78 14 162 28 242 54C316 78 378 66 430 34V110H0V44Z"
+      fill="#183322"
+      fillOpacity="0.92"
+    />
+    {/* Mid sage-green wave */}
+    <path
+      d="M0 64C92 88 186 24 294 46C348 57 394 74 430 62V110H0V64Z"
+      fill="#264B32"
+      fillOpacity="0.72"
+    />
+    {/* Foreground translucent green ribbon */}
+    <path
+      d="M0 78C108 50 198 92 312 72C362 63 398 54 430 66V110H0V78Z"
+      fill="#2F593D"
+      fillOpacity="0.58"
+    />
+    {/* Subtle warm gold accent ribbon */}
+    <path
+      d="M0 76C88 48 178 96 292 68C354 53 396 42 430 52"
+      stroke="#D3AE64"
+      strokeOpacity="0.58"
+      strokeWidth="1.6"
+      fill="none"
+    />
+    <path
+      d="M0 84C102 64 202 36 312 72C366 90 402 86 430 74"
+      stroke="#C59B52"
+      strokeOpacity="0.38"
+      strokeWidth="1.2"
+      fill="none"
+    />
+  </svg>
+);
+
 export const AuthScreens: React.FC<AuthScreensProps> = ({
-  mode,
   hasLocalAccount,
   onAuthenticated,
 }) => {
-  const [viewMode, setViewMode] = useState<'login' | 'register'>(() => {
-    if (mode === 'register' || !hasLocalAccount) return 'register';
-    return 'login';
-  });
+  const [viewMode, setViewMode] = useState<'splash' | 'login' | 'register'>('splash');
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -64,18 +164,17 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [duplicateEmailNotice, setDuplicateEmailNotice] = useState(false);
 
-  useEffect(() => {
-    if (!hasLocalAccount) {
-      setViewMode('register');
-      setForgotMode(false);
-    } else if (mode === 'login') {
-      setViewMode('login');
-    }
-  }, [mode, hasLocalAccount]);
-
   const resetFeedback = () => {
     setError(null);
     setDuplicateEmailNotice(false);
+  };
+
+  const goToSplash = () => {
+    setViewMode('splash');
+    setForgotMode(false);
+    setPassword('');
+    setConfirmPassword('');
+    resetFeedback();
   };
 
   const goToRegister = () => {
@@ -244,495 +343,578 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({
     onAuthenticated(pendingAuth.user, pendingAuth.access);
   };
 
-  return (
-    <div className="min-h-screen w-full bg-[#F7F4EE] grid grid-cols-1 lg:grid-cols-2">
-      {/* Visual Side Panel (Desktop) / Compact Header Banner (Mobile) */}
-      <div className="relative h-56 lg:h-auto lg:min-h-screen overflow-hidden bg-[#22402C]">
-        <ResilientImage
-          src={ASSETS.splashBg}
-          alt="Cruz nas montanhas ao amanhecer"
-          className="w-full h-full object-cover object-center"
-        />
+  // Initial full-screen welcome screen matching the reference aesthetic
+  if (viewMode === 'splash' && !pendingAuth) {
+    return (
+      <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#172D1F] flex flex-col justify-between select-none">
+        {/* Full-bleed sunrise over green mountains with cross on the left */}
+        <div aria-hidden="true" className="absolute inset-0">
+          <ResilientImage
+            src={ASSETS.splashBg}
+            alt="Cruz de madeira nas montanhas verdes ao amanhecer dourado"
+            fallbackGradientClass="from-[#DDD2B5] via-[#8F9065] to-[#172D1F]"
+            className="w-full h-full object-cover object-[50%_54%]"
+          />
+          {/* Gentle warm dawn mist at top so dark serif title stands out cleanly */}
+          <div className="absolute inset-x-0 top-0 h-[44%] bg-gradient-to-b from-[#DFD5BC]/72 via-[#E9DFC7]/35 to-transparent" />
+          {/* Protective dark-forest scrim at the bottom for crisp buttons & white verse */}
+          <div className="absolute inset-x-0 bottom-0 h-[52%] bg-gradient-to-t from-[#122419] via-[#173020]/78 via-48% to-transparent" />
+        </div>
+
+        {/* Bottom layered green and gold organic waves */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#15251A]/94 via-[#1E3325]/65 to-[#8E6928]/25"
-        />
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 sm:h-28 z-[5]"
+        >
+          <BottomOrganicWaves />
+        </div>
 
-        <div className="absolute bottom-6 left-6 right-6 lg:bottom-12 lg:left-12 lg:right-12 text-white">
-          <div className="flex items-center gap-2.5 mb-2">
-            <DoveEmblem className="w-8 h-8 shrink-0" color="#E8CFA1" />
-            <span className="font-serif italic text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight">
-              Encontrando a Paz com Deus
-            </span>
-          </div>
-          <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#E8CFA1] font-medium mb-2">
-            <DiscreteCrossIcon className="w-3.5 h-3.5 text-[#E8CFA1]" />
-            <span>Fé, oração e esperança</span>
-          </p>
-          <p className="text-sm lg:text-base text-white/90 max-w-md leading-relaxed">
-            “Porque eu bem sei os planos que tenho para vós, diz o Senhor, planos de paz e não de mal.”
-            <span className="block text-xs text-white/75 mt-1">Jeremias 29:11</span>
-          </p>
+        {/* Main centered mobile-first column */}
+        <div className="relative z-10 flex-1 w-full max-w-md mx-auto px-6 flex flex-col justify-between pt-[max(1.75rem,env(safe-area-inset-top))] [@media(min-height:740px)]:pt-[max(2.75rem,env(safe-area-inset-top))] pb-7 [@media(min-height:740px)]:pb-10">
+          {/* Upper Hero: White dove with olive branch + "Paz com Deus" + subtitle */}
+          <header className="flex flex-col items-center text-center animate-fade-in">
+            <DoveWithOliveBranch className="w-[78px] h-[50px] sm:w-[86px] sm:h-[56px] drop-shadow-[0_2px_8px_rgba(40,28,12,0.16)] mb-1" />
+
+            <h1 className="font-serif italic text-[#38200D] [text-shadow:0_2px_20px_rgba(255,248,232,0.8)]">
+              <span className="inline-flex items-baseline justify-center">
+                <span className="text-[3.85rem] sm:text-[4.45rem] font-semibold leading-[0.84] tracking-[-0.02em]">
+                  Paz
+                </span>
+                <span className="text-[2rem] sm:text-[2.3rem] font-medium leading-none ml-1.5 -translate-y-2.5 text-[#472B14]">
+                  com
+                </span>
+              </span>
+              <span className="block text-[4rem] sm:text-[4.65rem] font-semibold leading-[0.86] tracking-[-0.02em] mt-0.5">
+                Deus
+              </span>
+            </h1>
+
+            <p className="mt-3 text-[15px] sm:text-base font-medium leading-[1.35] text-[#281E14] max-w-[260px] [text-shadow:0_1px_12px_rgba(255,248,232,0.75)]">
+              Fé, oração e esperança
+              <span className="block">todos os dias.</span>
+            </p>
+          </header>
+
+          {/* Open scenic middle space revealing the wooden cross & rising sun */}
+          <div className="flex-1 min-h-[90px] [@media(min-height:740px)]:min-h-[150px]" />
+
+          {/* Lower Action Area: Entrar + Criar minha conta + Salmos 37:5 */}
+          <footer className="w-full max-w-[330px] mx-auto flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => goToLogin(false)}
+              className="w-full min-h-[50px] px-6 rounded-full bg-gradient-to-b from-[#2A5338] to-[#1A3724] hover:from-[#305E40] hover:to-[#1E402A] active:scale-[0.99] text-white font-semibold text-[16px] tracking-[0.01em] border border-[#D4B06A]/40 shadow-[0_10px_24px_rgba(10,22,14,0.48)] transition-all"
+            >
+              Entrar
+            </button>
+
+            <button
+              type="button"
+              onClick={goToRegister}
+              className="mt-3 w-full min-h-[50px] px-6 rounded-full bg-[#14291B]/45 hover:bg-[#1A3523]/65 active:scale-[0.99] text-white font-semibold text-[15.5px] border border-white/75 shadow-[0_6px_18px_rgba(10,22,14,0.32)] backdrop-blur-xs transition-all"
+            >
+              Criar minha conta
+            </button>
+
+            <blockquote className="mt-4 [@media(min-height:740px)]:mt-5 text-center text-white/95 font-serif italic text-[15px] sm:text-[16px] leading-snug max-w-[290px] [text-shadow:0_1px_10px_rgba(0,0,0,0.5)]">
+              “Entrega o teu caminho ao Senhor, confia nEle, e o mais Ele fará.”
+              <footer className="not-italic font-sans font-medium text-[12.5px] text-white/85 mt-1">
+                (Salmos 37:5)
+              </footer>
+            </blockquote>
+          </footer>
         </div>
       </div>
+    );
+  }
 
-      {/* Form Panel */}
-      <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:px-16 bg-gradient-to-b from-[#FBF8F1] to-[#F4EFE4]">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5DEC9] p-6 sm:p-8 shadow-[0_12px_36px_rgba(34,64,44,0.08)]">
-          {pendingAuth ? (
-            <div className="space-y-6 animate-fade-in">
-              <div className="rounded-2xl bg-[#E8F0E8] border border-[#C6DAC7] p-5 flex items-start gap-3">
-                <CheckCircle2 className="w-6 h-6 text-[#22402C] shrink-0 mt-0.5" />
+  // Cohesive interactive sub-views (Entrar, Criar minha conta, Redefinir senha, Lembrete pós-cadastro)
+  return (
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto bg-[#172D1F] flex items-center justify-center px-4 py-6 sm:py-10">
+      {/* Cohesive sunrise-over-mountains atmospheric backdrop */}
+      <div aria-hidden="true" className="fixed inset-0 pointer-events-none">
+        <ResilientImage
+          src={ASSETS.splashBg}
+          alt="Montanhas verdes ao amanhecer"
+          fallbackGradientClass="from-[#2E4C37] via-[#1F3827] to-[#122217]"
+          className="w-full h-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#1A3122]/75 via-[#172C1E]/82 to-[#112016]/94 backdrop-blur-[2px]" />
+      </div>
+
+      <div className="relative z-10 w-full max-w-md bg-[#FAF8F4]/98 rounded-3xl border border-[#E5DEC9] p-6 sm:p-8 shadow-[0_22px_56px_rgba(10,22,14,0.48)] animate-fade-in">
+        {!pendingAuth && (
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={goToSplash}
+              className="inline-flex items-center gap-1.5 min-h-[40px] -ml-1.5 px-2.5 rounded-full text-xs font-semibold text-[#22402C] hover:bg-[#EFECE3] transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Voltar</span>
+            </button>
+            <span className="font-serif italic text-base font-semibold text-[#38200D]">
+              Paz com Deus
+            </span>
+          </div>
+        )}
+
+        {pendingAuth ? (
+          <div className="space-y-6 animate-fade-in">
+            <div className="rounded-2xl bg-[#E8F0E8] border border-[#C6DAC7] p-5 flex items-start gap-3">
+              <CheckCircle2 className="w-6 h-6 text-[#22402C] shrink-0 mt-0.5" />
+              <div>
+                <h1 className="font-serif text-2xl font-semibold text-[#22402C] leading-snug">
+                  Acesso liberado. Bem-vinda à sua jornada de 21 dias.
+                </h1>
+                <p className="text-xs text-[#2E261E] mt-1.5 leading-relaxed">
+                  Seu devocional <strong>Encontrando a Paz com Deus</strong> já está pronto para você.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-[#EAE4D9] p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#22402C]/10 text-[#22402C] flex items-center justify-center shrink-0">
+                  <Bell className="w-5 h-5" />
+                </div>
                 <div>
-                  <h1 className="font-serif text-2xl font-semibold text-[#22402C] leading-snug">
-                    Acesso liberado. Bem-vinda à sua jornada de 21 dias.
-                  </h1>
-                  <p className="text-xs text-[#2E261E] mt-1.5 leading-relaxed">
-                    Seu devocional <strong>Encontrando a Paz com Deus</strong> já está pronto para você.
+                  <h2 className="font-serif text-lg font-semibold text-[#2E261E]">
+                    Deseja receber um lembrete diário?
+                  </h2>
+                  <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
+                    Podemos enviar um aviso gentil todos os dias para você reservar seu momento com Deus. Sugerimos às 07:00, ou escolha o melhor horário para sua rotina.
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FAF8F4] border border-[#EAE4D9] p-5 space-y-4">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#22402C]/10 text-[#22402C] flex items-center justify-center shrink-0">
-                    <Bell className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="font-serif text-lg font-semibold text-[#2E261E]">
-                      Deseja receber um lembrete diário?
-                    </h2>
-                    <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
-                      Podemos enviar um aviso gentil todos os dias para você reservar seu momento com Deus. Sugerimos às 07:00, ou escolha o melhor horário para sua rotina.
-                    </p>
-                  </div>
-                </div>
+              <div>
+                <label
+                  htmlFor="onboarding-reminder-time"
+                  className="block text-xs font-semibold text-[#2E261E] mb-1.5"
+                >
+                  Horário sugerido
+                </label>
+                <input
+                  id="onboarding-reminder-time"
+                  type="time"
+                  value={reminderTime}
+                  onChange={(e) => setReminderTime(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                />
+              </div>
 
-                <div>
-                  <label
-                    htmlFor="onboarding-reminder-time"
-                    className="block text-xs font-semibold text-[#2E261E] mb-1.5"
+              {reminderNotice && (
+                <p className="text-xs text-[#6B4F23] bg-[#FDF6E8] border border-[#EADBC2] rounded-xl px-3 py-2.5 leading-relaxed">
+                  {reminderNotice}
+                </p>
+              )}
+
+              <div className="space-y-2.5 pt-1">
+                {!reminderNotice ? (
+                  <button
+                    type="button"
+                    disabled={requestingNotification}
+                    onClick={handleActivateReminder}
+                    className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
                   >
-                    Horário sugerido
-                  </label>
-                  <input
-                    id="onboarding-reminder-time"
-                    type="time"
-                    value={reminderTime}
-                    onChange={(e) => setReminderTime(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                  />
-                </div>
-
-                {reminderNotice && (
-                  <p className="text-xs text-[#6B4F23] bg-[#FDF6E8] border border-[#EADBC2] rounded-xl px-3 py-2.5 leading-relaxed">
-                    {reminderNotice}
-                  </p>
-                )}
-
-                <div className="space-y-2.5 pt-1">
-                  {!reminderNotice ? (
-                    <button
-                      type="button"
-                      disabled={requestingNotification}
-                      onClick={handleActivateReminder}
-                      className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
-                    >
-                      <Sparkles className="w-4 h-4 text-[#E8CFA1]" />
-                      <span>
-                        {requestingNotification ? 'Solicitando permissão...' : 'Ativar lembrete agora'}
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleSkipReminder}
-                      className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors"
-                    >
-                      Entrar no aplicativo
-                    </button>
-                  )}
-
+                    <Sparkles className="w-4 h-4 text-[#E8CFA1]" />
+                    <span>
+                      {requestingNotification ? 'Solicitando permissão...' : 'Ativar lembrete agora'}
+                    </span>
+                  </button>
+                ) : (
                   <button
                     type="button"
                     onClick={handleSkipReminder}
-                    className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium transition-colors"
+                    className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors"
                   >
-                    Deixar para depois
+                    Entrar no aplicativo
                   </button>
-                </div>
-              </div>
-            </div>
-          ) : viewMode === 'login' && forgotMode ? (
-            <>
-              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
-                Redefinir senha
-              </h1>
-              <p className="text-sm text-[#6B655D] mt-1 leading-relaxed">
-                Informe o e-mail cadastrado neste aparelho e crie uma nova senha para entrar imediatamente.
-              </p>
-
-              <form onSubmit={handleResetPasswordSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    E-mail cadastrado
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="forgot-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="seu@email.com"
-                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="forgot-new-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Nova senha
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="forgot-new-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Mínimo 6 caracteres"
-                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="forgot-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Confirmar nova senha
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="forgot-confirm-password"
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Repita a nova senha"
-                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword((v) => !v)}
-                      aria-label={showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
-                    >
-                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3.5 py-2.5 space-y-2"
-                  >
-                    <p>{error}</p>
-                    <button
-                      type="button"
-                      onClick={goToRegister}
-                      className="inline-flex items-center gap-1.5 font-semibold text-[#22402C] underline"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>Criar meu acesso agora</span>
-                    </button>
-                  </div>
                 )}
 
                 <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
-                >
-                  {loading ? 'Salvando...' : 'Salvar nova senha e entrar'}
-                </button>
-
-                <button
                   type="button"
-                  onClick={() => goToLogin(false)}
+                  onClick={handleSkipReminder}
                   className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium transition-colors"
                 >
-                  Voltar para entrar
-                </button>
-              </form>
-            </>
-          ) : viewMode === 'login' ? (
-            <>
-              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
-                Bem-vinda de volta
-              </h1>
-              <p className="text-sm text-[#6B655D] mt-1 leading-relaxed">
-                Use o mesmo e-mail da compra. Se é sua primeira vez neste aparelho, toque em Criar meu acesso.
-              </p>
-
-              <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="login-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    E-mail da compra
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="login-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="seu@email.com"
-                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="login-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Senha
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="login-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D] hover:text-[#2E261E]"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <label className="inline-flex items-center gap-2 text-[#2E261E] cursor-pointer select-none min-h-[36px]">
-                    <input
-                      type="checkbox"
-                      checked={keepSignedIn}
-                      onChange={(e) => setKeepSignedIn(e.target.checked)}
-                      className="w-4 h-4 rounded border-[#C8C0B2] text-[#22402C] accent-[#22402C]"
-                    />
-                    <span>Manter conectada</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => goToLogin(true)}
-                    className="font-medium text-[#22402C] hover:underline py-1.5"
-                  >
-                    Esqueci minha senha
-                  </button>
-                </div>
-
-                {error && (
-                  <p role="alert" className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3.5 py-2.5 leading-relaxed">
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-sm transition-colors disabled:opacity-60"
-                >
-                  {loading ? 'Entrando...' : 'Entrar'}
-                </button>
-              </form>
-
-              <div className="mt-4 pt-4 border-t border-[#EFEAE0]">
-                <button
-                  type="button"
-                  onClick={goToRegister}
-                  className="w-full min-h-[50px] px-4 py-3 rounded-full border-2 border-[#22402C] bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#22402C] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-2xs"
-                >
-                  <UserPlus className="w-4 h-4 shrink-0" />
-                  <span>Primeira vez aqui? Criar meu acesso</span>
+                  Deixar para depois
                 </button>
               </div>
-            </>
-          ) : (
-            <>
-              <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
-                Parabéns pela sua compra!
-              </h1>
-              <p className="text-sm text-[#2E261E] font-medium mt-1.5">
-                Seu acesso ao aplicativo Encontrando a Paz com Deus acabou de ser liberado.
-              </p>
-              <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
-                Para começar sua jornada neste aparelho, informe seu nome, o mesmo e-mail usado na compra, crie sua senha e toque em “Liberar meu acesso”.
-              </p>
+            </div>
+          </div>
+        ) : viewMode === 'login' && forgotMode ? (
+          <>
+            <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+              Redefinir senha
+            </h1>
+            <p className="text-sm text-[#6B655D] mt-1 leading-relaxed">
+              Informe o e-mail cadastrado neste aparelho e crie uma nova senha para entrar imediatamente.
+            </p>
 
-              <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="reg-name" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Nome
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="reg-name"
-                      type="text"
-                      autoComplete="name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Seu nome"
-                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                  </div>
+            <form onSubmit={handleResetPasswordSubmit} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  E-mail cadastrado
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seu@email.com"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
                 </div>
+              </div>
 
-                <div>
-                  <label htmlFor="reg-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    E-mail da compra
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="reg-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="seu@email.com"
-                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="reg-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Criar senha
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="reg-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Mínimo 6 caracteres"
-                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="reg-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
-                    Confirmar senha
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="reg-confirm-password"
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Repita sua senha"
-                      className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FAF8F4] border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword((v) => !v)}
-                      aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
-                    >
-                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className={`rounded-2xl px-4 py-3 text-xs space-y-3 leading-relaxed ${
-                      duplicateEmailNotice
-                        ? 'bg-[#FDF6E8] border border-[#E5D7B8] text-[#5B421C]'
-                        : 'bg-[#FDF2F2] border border-[#F2D0CD] text-[#9E352B]'
-                    }`}
-                  >
-                    <p className="font-medium">{error}</p>
-                    {duplicateEmailNotice && (
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <button
-                          type="button"
-                          onClick={() => goToLogin(false)}
-                          className="flex-1 h-10 px-3 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <ArrowRight className="w-3.5 h-3.5" />
-                          <span>Ir para entrada</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => goToLogin(true)}
-                          className="flex-1 h-10 px-3 rounded-full border border-[#C7B48A] bg-white hover:bg-[#FAF8F4] text-[#2E261E] font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" />
-                          <span>Esqueci minha senha</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-sm transition-colors disabled:opacity-60"
-                >
-                  {loading ? 'Liberando...' : 'Liberar meu acesso'}
-                </button>
-              </form>
-
-              {hasLocalAccount && (
-                <div className="mt-4 pt-4 border-t border-[#EFEAE0]">
+              <div>
+                <label htmlFor="forgot-new-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  Nova senha
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="forgot-new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
                   <button
                     type="button"
-                    onClick={() => goToLogin(false)}
-                    className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] font-medium text-sm transition-colors"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
                   >
-                    Já tenho acesso · Ir para entrada
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="forgot-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  Confirmar nova senha
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="forgot-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repita a nova senha"
+                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    aria-label={showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3.5 py-2.5 space-y-2"
+                >
+                  <p>{error}</p>
+                  <button
+                    type="button"
+                    onClick={goToRegister}
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#22402C] underline"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Criar meu acesso agora</span>
                   </button>
                 </div>
               )}
-            </>
-          )}
-        </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-medium text-sm transition-colors disabled:opacity-60"
+              >
+                {loading ? 'Salvando...' : 'Salvar nova senha e entrar'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => goToLogin(false)}
+                className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] text-sm font-medium transition-colors"
+              >
+                Voltar para entrar
+              </button>
+            </form>
+          </>
+        ) : viewMode === 'login' ? (
+          <>
+            <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+              Bem-vinda de volta
+            </h1>
+            <p className="text-sm text-[#6B655D] mt-1 leading-relaxed">
+              Use o mesmo e-mail da compra. Se é sua primeira vez neste aparelho, toque em Criar meu acesso.
+            </p>
+
+            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor="login-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  E-mail da compra
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seu@email.com"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="login-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  Senha
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D] hover:text-[#2E261E]"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label className="inline-flex items-center gap-2 text-[#2E261E] cursor-pointer select-none min-h-[36px]">
+                  <input
+                    type="checkbox"
+                    checked={keepSignedIn}
+                    onChange={(e) => setKeepSignedIn(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#C8C0B2] text-[#22402C] accent-[#22402C]"
+                  />
+                  <span>Manter conectada</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => goToLogin(true)}
+                  className="font-medium text-[#22402C] hover:underline py-1.5"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
+
+              {error && (
+                <p
+                  role="alert"
+                  className="text-xs text-[#9E352B] bg-[#FDF2F2] border border-[#F2D0CD] rounded-xl px-3.5 py-2.5 leading-relaxed"
+                >
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-sm transition-colors disabled:opacity-60"
+              >
+                {loading ? 'Entrando...' : 'Entrar'}
+              </button>
+            </form>
+
+            <div className="mt-4 pt-4 border-t border-[#EAE4D9]">
+              <button
+                type="button"
+                onClick={goToRegister}
+                className="w-full min-h-[50px] px-4 py-3 rounded-full border-2 border-[#22402C] bg-white hover:bg-[#F3EFE6] text-[#22402C] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-2xs"
+              >
+                <UserPlus className="w-4 h-4 shrink-0" />
+                <span>Primeira vez aqui? Criar meu acesso</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h1 className="font-serif text-3xl font-semibold text-[#2E261E]">
+              Parabéns pela sua compra!
+            </h1>
+            <p className="text-sm text-[#2E261E] font-medium mt-1.5">
+              Seu acesso ao aplicativo Encontrando a Paz com Deus acabou de ser liberado.
+            </p>
+            <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
+              Para começar sua jornada neste aparelho, informe seu nome, o mesmo e-mail usado na compra, crie sua senha e toque em “Liberar meu acesso”.
+            </p>
+
+            <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor="reg-name" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  Nome
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="reg-name"
+                    type="text"
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Seu nome"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="reg-email" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  E-mail da compra
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="reg-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seu@email.com"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="reg-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  Criar senha
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="reg-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="reg-confirm-password" className="block text-xs font-semibold text-[#2E261E] mb-1.5">
+                  Confirmar senha
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B655D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="reg-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repita sua senha"
+                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-white border border-[#E2DDD2] text-sm text-[#2E261E] focus:outline-none focus:border-[#22402C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B655D]"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className={`rounded-2xl px-4 py-3 text-xs space-y-3 leading-relaxed ${
+                    duplicateEmailNotice
+                      ? 'bg-[#FDF6E8] border border-[#E5D7B8] text-[#5B421C]'
+                      : 'bg-[#FDF2F2] border border-[#F2D0CD] text-[#9E352B]'
+                  }`}
+                >
+                  <p className="font-medium">{error}</p>
+                  {duplicateEmailNotice && (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="button"
+                        onClick={() => goToLogin(false)}
+                        className="flex-1 h-10 px-3 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span>Ir para entrada</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => goToLogin(true)}
+                        className="flex-1 h-10 px-3 rounded-full border border-[#C7B48A] bg-white hover:bg-[#FAF8F4] text-[#2E261E] font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Esqueci minha senha</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-12 rounded-full bg-[#22402C] hover:bg-[#193020] text-white font-semibold text-sm transition-colors disabled:opacity-60"
+              >
+                {loading ? 'Liberando...' : 'Liberar meu acesso'}
+              </button>
+            </form>
+
+            {hasLocalAccount && (
+              <div className="mt-4 pt-4 border-t border-[#EAE4D9]">
+                <button
+                  type="button"
+                  onClick={() => goToLogin(false)}
+                  className="w-full h-11 rounded-full border border-[#D8D0C3] bg-white hover:bg-[#F4EFE4] text-[#2E261E] font-medium text-sm transition-colors"
+                >
+                  Já tenho acesso · Ir para entrada
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
