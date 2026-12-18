@@ -62,7 +62,7 @@ export const JourneyScreen: React.FC<JourneyScreenProps> = ({
       const target = ALL_EBOOK_ITEMS.find((i) => i.id === initialReadingId);
       if (target) return target;
     }
-    const lastId = window.localStorage.getItem('paz_com_deus_last_reading_id');
+    const lastId = null; // Leitura abre na pagina principal; Continuar usa a posicao salva
     if (lastId) {
       const found = ALL_EBOOK_ITEMS.find((i) => i.id === lastId);
       if (found) return found;
