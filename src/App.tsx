@@ -47,6 +47,7 @@ export default function App() {
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
 
   const [pendingReadingId, setPendingReadingId] = useState<string | null>(null);
+  const [journeyResetKey, setJourneyResetKey] = useState(0);
   const [pendingPrayerId, setPendingPrayerId] = useState<string | null>(null);
 
   const isOnline = useOnlineStatus();
@@ -139,7 +140,8 @@ export default function App() {
 
   const handleNavigateApp = useCallback(
     (nextScreen: ScreenId) => {
-      setScreen(nextScreen);
+
+      if (nextScreen === 'journey') { setPendingReadingId(null); setJourneyResetKey((k) => k + 1); } setScreen(nextScreen);
       if (user && accessStatus.hasAccess && APP_SCREENS.has(nextScreen)) {
         storageService.saveLastScreen(user.id, nextScreen);
       }
@@ -150,7 +152,7 @@ export default function App() {
   const handleOpenReading = useCallback(
     (itemId: string) => {
       setPendingReadingId(itemId);
-      handleNavigateApp('journey');
+      setScreen('journey'); window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [handleNavigateApp]
   );
@@ -340,7 +342,7 @@ export default function App() {
         )}
 
         {activeAppScreen === 'journey' && (
-          <JourneyScreen
+          <JourneyScreen key={journeyResetKey}
             completedDays={completedDays}
             onToggleDay={handleToggleJourneyDay}
             completedExercises={completedExercises}

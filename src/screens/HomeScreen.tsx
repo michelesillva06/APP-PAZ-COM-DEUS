@@ -383,16 +383,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onClick={() =>
             onOpenReading ? onOpenReading(nextUnreadDay.id) : onNavigate('journey')
           }
-          className="relative rounded-3xl overflow-hidden border border-[#C59B52]/40 shadow-[0_12px_30px_rgba(34,64,44,0.14)] min-h-[188px] sm:min-h-[214px] flex items-end cursor-pointer group"
+          className="relative rounded-3xl overflow-hidden border border-[#C59B52]/40 shadow-[0_12px_30px_rgba(34,64,44,0.14)] min-h-[240px] sm:min-h-[264px] flex items-end cursor-pointer group"
         >
           <ResilientImage
-            src={ASSETS.splashBg}
+            src={ASSETS.challengeMountain}
             alt="Amanhecer dourado nas montanhas verdes"
-            className="absolute inset-0 w-full h-full object-cover object-[50%_58%] group-hover:scale-[1.02] transition-transform duration-500"
+            className="absolute inset-0 w-full h-full object-cover object-[50%_58%] saturate-150 brightness-110 contrast-105 group-hover:scale-[1.02] transition-transform duration-500"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#132419]/92 via-[#1A3122]/45 via-55% to-transparent"
+            className="absolute inset-0 bg-gradient-to-t from-[#0B2A16]/95 via-[#12351F]/70 via-60% to-transparent"
           />
           <div
             aria-hidden="true"
@@ -424,14 +424,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
 
           <div className="relative z-10 w-full p-5 sm:p-6">
-            <p className="text-xs font-medium text-[#E8CFA1] flex items-center gap-1.5">
+            <p className="text-[15px] sm:text-base font-extrabold text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.9)] flex items-center gap-1.5">
               <Sun className="w-3.5 h-3.5 text-[#E8CFA1] shrink-0" />
               <span>Bom momento com Deus · Dia {currentDayNumber} de 21</span>
             </p>
-            <h2 className="font-serif text-[24px] sm:text-[30px] font-semibold text-white mt-1 leading-tight">
+            <h2 className="font-serif text-[32px] leading-[1.15] sm:text-[38px] font-extrabold text-white [text-shadow:0_3px_14px_rgba(0,0,0,0.9)] mt-1 leading-tight">
               {nextUnreadDay.title}
             </h2>
-            <p className="text-xs sm:text-sm text-white/88 mt-1 truncate">
+            <p className="text-base sm:text-lg font-bold text-white break-words [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">
               {nextUnreadDay.bibleRef || 'Um novo dia para descansar na presença de Deus.'}
             </p>
           </div>

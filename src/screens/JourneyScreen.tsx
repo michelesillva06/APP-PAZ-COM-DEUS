@@ -189,11 +189,11 @@ export const JourneyScreen: React.FC<JourneyScreenProps> = ({
       </header>
 
       {/* Hero Banner */}
-      <section className="relative rounded-3xl overflow-hidden h-48 sm:h-56 border border-[#C59B52]/40 shadow-[0_10px_28px_rgba(34,64,44,0.14)] mb-6">
+      <section className="relative rounded-3xl overflow-hidden h-60 sm:h-64 border border-[#C59B52]/40 shadow-[0_10px_28px_rgba(34,64,44,0.14)] mb-6">
         <ResilientImage
           src={ASSETS.challengeMountain}
           alt="Encontrando a Paz com Deus"
-          className="w-full h-full object-cover"
+          className="absolute inset-0 w-full h-full object-cover saturate-150 brightness-110 contrast-105"
         />
         <div
           aria-hidden="true"
@@ -204,10 +204,10 @@ export const JourneyScreen: React.FC<JourneyScreenProps> = ({
           className="absolute inset-3 rounded-[20px] border border-[#E8CFA1]/25 pointer-events-none"
         />
         <div className="relative z-10 h-full flex flex-col items-center justify-end pb-6 px-6 text-center text-white">
-          <p className="text-xs font-medium text-[#E8CFA1] mb-1">
+          <p className="text-[15px] sm:text-base font-extrabold text-white mb-1 [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">
             Por Mariza Mendanha · E-book Devocional Completo
           </p>
-          <h2 className="font-serif text-2xl sm:text-4xl font-semibold leading-tight">
+          <h2 className="font-serif text-[32px] sm:text-4xl font-extrabold leading-tight [text-shadow:0_3px_14px_rgba(0,0,0,0.9)]">
             Encontrando a Paz com Deus
           </h2>
         </div>
