@@ -27,9 +27,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate }
   return (
     <nav
       aria-label="Navegação principal"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF8F4]/95 backdrop-blur-md border-t border-[#E6DFD1] shadow-[0_-4px_20px_rgba(34,64,44,0.06)] pb-safe"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-[#FAF8F4]/95 backdrop-blur-md border-t border-[#E6DFD1] shadow-[0_-6px_24px_rgba(34,64,44,0.08)] pb-safe"
     >
-      <div className="grid grid-cols-5 items-center h-[66px] max-w-lg mx-auto px-1.5">
+      <div className="grid grid-cols-5 items-center h-[74px] sm:h-[78px] max-w-2xl mx-auto px-2 sm:px-4 gap-1">
         {BOTTOM_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeScreen === item.screen;
@@ -39,29 +39,38 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate }
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.screen)}
-              className={`relative flex flex-col items-center justify-center min-h-[48px] py-1.5 rounded-xl transition-all duration-150 active:scale-95 ${
-                isActive ? 'text-[#22402C]' : 'text-[#6B655D] hover:text-[#2E261E]'
+              aria-current={isActive ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center min-h-[54px] py-1.5 px-1 rounded-2xl transition-all duration-150 active:scale-95 ${
+                isActive
+                  ? 'text-[#22402C]'
+                  : 'text-[#6B655D] hover:text-[#2E261E] hover:bg-[#F1ECE2]/70'
               }`}
             >
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0.5 w-6 h-[3px] rounded-full bg-[#C59B52]"
-                />
-              )}
-              <Icon
-                className={`w-[20px] h-[20px] transition-transform duration-150 ${
-                  isActive ? 'scale-105' : ''
-                }`}
-                strokeWidth={isActive ? 2.2 : 1.75}
-              />
               <span
-                className={`text-[10.5px] mt-1 tracking-tight whitespace-nowrap ${
-                  isActive ? 'font-semibold text-[#22402C]' : 'font-medium'
+                className={`flex items-center justify-center w-12 h-8 sm:w-14 sm:h-8 rounded-full transition-colors duration-150 ${
+                  isActive ? 'bg-[#E5ECE4]' : ''
+                }`}
+              >
+                <Icon
+                  className={`w-[22px] h-[22px] transition-transform duration-150 ${
+                    isActive ? 'scale-105' : ''
+                  }`}
+                  strokeWidth={isActive ? 2.25 : 1.75}
+                />
+              </span>
+              <span
+                className={`text-[11px] sm:text-[12.5px] mt-0.5 tracking-tight whitespace-nowrap leading-none ${
+                  isActive ? 'font-bold text-[#22402C]' : 'font-medium'
                 }`}
               >
                 {item.label}
               </span>
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="mt-1 w-1.5 h-1.5 rounded-full bg-[#C59B52]"
+                />
+              )}
             </button>
           );
         })}

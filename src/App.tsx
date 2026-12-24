@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, WifiOff } from 'lucide-react';
-import { BottomNav, DesktopSidebar } from './components/Navigation';
+import { BottomNav } from './components/Navigation';
 import { ShareModal } from './components/ShareModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { supabase } from './lib/supabase';
@@ -297,15 +297,8 @@ export default function App() {
   void readingHistory;
 
   return (
-    <div className="min-h-screen bg-[#F7F4EE] text-[#2E261E] flex">
-      <DesktopSidebar
-        activeScreen={activeAppScreen}
-        onNavigate={handleNavigateApp}
-        user={user}
-        completedCount={completedDays.length}
-      />
-
-      <main className="flex-1 min-w-0">
+    <div className="min-h-screen bg-[#F7F4EE] text-[#2E261E]">
+      <main className="w-full min-w-0 pb-[96px]">
         {!isOnline && (
           <div className="bg-[#C59B52] text-[#1E1912] px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5" />
