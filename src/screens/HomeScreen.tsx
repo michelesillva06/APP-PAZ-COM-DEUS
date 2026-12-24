@@ -105,8 +105,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ) || ALL_EBOOK_ITEMS[ALL_EBOOK_ITEMS.length - 1];
 
   const currentDayNumber = nextUnreadDay.dayNumber || 21;
-  const displayJourneyDays = 3;
-  const displayJourneyPercent = (displayJourneyDays / 21) * 100;
+  const completedCount = new Set(
+    completedDays.filter((d) => Number.isInteger(d) && d >= 1 && d <= 21)
+  ).size;
+  const progressPercent = Math.round((completedCount / 21) * 100);
+  const barWidthPercent = Math.min(100, Math.max(0, (completedCount / 21) * 100));
+  const barMarkerLeft =
+    completedCount <= 0 ? 0 : Math.min(97, Math.max(3, barWidthPercent));
 
   const dailyEncouragement =
     DAILY_ENCOURAGEMENT_BY_DAY[currentDayNumber] || DAILY_ENCOURAGEMENT_BY_DAY[1];
@@ -541,7 +546,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </section>
 
-        {/* 6) Cartão "Minha Jornada" mostrando exatamente "3 de 21 dias" com barra verde 3/21 */}
+        {/* 6) Cartão "Minha Jornada" com progresso real dinâmico (0 de 21 para novos usuários) */}
         <section aria-label="Minha Jornada">
           <button
             type="button"
@@ -558,33 +563,42 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     Minha Jornada
                   </h2>
                   <p className="text-[12.5px] sm:text-sm text-[#5F5B53] truncate">
-                    Continue crescendo na fé
+                    {completedCount === 0
+                      ? 'Comece sua caminhada na fé'
+                      : 'Continue crescendo na fé'}
                   </p>
                 </div>
               </div>
 
-              <p className="text-[15px] sm:text-[17px] font-bold text-[#2E261E] tabular-nums shrink-0">
-                3 de 21 dias
-              </p>
+              <div className="text-right shrink-0">
+                <p className="text-[15px] sm:text-[17px] font-bold text-[#2E261E] tabular-nums">
+                  {completedCount} de 21 dias
+                </p>
+                <p className="text-[12px] sm:text-[13px] font-semibold text-[#8E6928] tabular-nums">
+                  {progressPercent}%
+                </p>
+              </div>
             </div>
 
             <div className="relative py-1">
               <div className="h-3 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#2E623E] via-[#224B30] to-[#C59B52]"
-                  style={{ width: `${displayJourneyPercent}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-[#2E623E] via-[#224B30] to-[#C59B52] transition-all duration-500"
+                  style={{ width: `${barWidthPercent}%` }}
                 />
               </div>
-              <span
-                aria-hidden="true"
-                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-[#FFF7DF] border-[3px] border-[#C59B52] shadow-[0_0_10px_rgba(197,155,82,0.8)] pointer-events-none"
-                style={{ left: `${displayJourneyPercent}%` }}
-              />
+              {completedCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-[#FFF7DF] border-[3px] border-[#C59B52] shadow-[0_0_10px_rgba(197,155,82,0.8)] transition-all duration-500 pointer-events-none"
+                  style={{ left: `${barMarkerLeft}%` }}
+                />
+              )}
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <span className="text-[12.5px] sm:text-[13.5px] text-[#5F5B53] truncate">
-                {getJourneyEncouragement(completedDays.length)}
+                {getJourneyEncouragement(completedCount)}
               </span>
               <span className="inline-flex items-center gap-0.5 text-[13.5px] sm:text-[14.5px] font-bold text-[#1E432A] shrink-0">
                 <span>Ver tudo</span>

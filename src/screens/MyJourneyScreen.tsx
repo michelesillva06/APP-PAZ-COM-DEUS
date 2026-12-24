@@ -231,7 +231,7 @@ export const MyJourneyScreen: React.FC<MyJourneyScreenProps> = ({
               className="w-full sm:w-auto px-6 h-12 rounded-full bg-[#FAF8F4] text-[#22402C] hover:bg-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all shadow-md active:scale-[0.98]"
             >
               <BookOpen className="w-4 h-4" />
-              <span>Continuar de onde parei</span>
+              <span>{completedCount === 0 ? 'Começar jornada' : 'Continuar de onde parei'}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
