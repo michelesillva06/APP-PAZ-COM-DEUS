@@ -9,4 +9,5 @@ export const ASSETS = {
   prayerFamilyHome: '/src/assets/images/prayer_family_home_1797518750074.jpg',
   prayerWorkProvision: '/src/assets/images/prayer_work_provision_1797518751336.jpg',
   prayerCalmWaters: '/src/assets/images/prayer_calm_waters_1797518751404.jpg',
+  homeDoveSunrise: '/src/assets/images/home_dove_sunrise_1798118368905.jpg',
 };

@@ -19,7 +19,6 @@ const BOTTOM_ITEMS: Array<{
   { id: 'home', screen: 'home', label: 'Início', icon: Home },
   { id: 'journey', screen: 'journey', label: 'Leitura', icon: BookOpen },
   { id: 'prayers', screen: 'prayers', label: 'Orações', icon: PrayingHandsIcon },
-  { id: 'myjourney', screen: 'myjourney', label: 'Jornada', icon: Sprout },
   { id: 'favorites', screen: 'favorites', label: 'Favoritos', icon: Heart },
 ];
 
@@ -29,7 +28,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate }
       aria-label="Navegação principal"
       className="fixed bottom-0 left-0 right-0 z-40 bg-[#FAF8F4]/95 backdrop-blur-md border-t border-[#E6DFD1] shadow-[0_-6px_24px_rgba(34,64,44,0.08)] pb-safe"
     >
-      <div className="grid grid-cols-5 items-center h-[74px] sm:h-[78px] max-w-2xl mx-auto px-2 sm:px-4 gap-1">
+      <div className="grid grid-cols-4 items-center h-[74px] sm:h-[78px] max-w-2xl mx-auto px-2 sm:px-4 gap-1">
         {BOTTOM_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeScreen === item.screen;

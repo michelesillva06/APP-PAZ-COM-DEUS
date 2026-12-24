@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
+import { AudioLines, Loader2, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import {
   clearAudioPosition,
   formatAudioTime,
@@ -22,6 +22,8 @@ interface AudioPlayerBarProps {
   textToRead: string;
   audioId?: string;
   title?: string;
+  variant?: 'default' | 'hero';
+  subtitle?: string;
 }
 
 const RATE_OPTIONS: Array<{ value: PlaybackRate; label: string }> = [
@@ -31,7 +33,12 @@ const RATE_OPTIONS: Array<{ value: PlaybackRate; label: string }> = [
   { value: 1.5, label: '1,5x' },
 ];
 
-export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead, audioId }) => {
+export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
+  textToRead,
+  audioId,
+  variant = 'default',
+  subtitle,
+}) => {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'playing' | 'paused'>('idle');
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -476,6 +483,200 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ textToRead, audi
       : savedResumeTime >= 2 && status === 'idle'
       ? `Continuar (${formatAudioTime(savedResumeTime)})`
       : 'Ouvir';
+
+  if (variant === 'hero') {
+    const heroSubtitle =
+      status === 'loading'
+        ? 'Preparando áudio...'
+        : status === 'playing'
+        ? partStatus
+          ? `Reproduzindo trecho ${partStatus.current} de ${partStatus.total}...`
+          : 'Reproduzindo agora...'
+        : status === 'paused'
+        ? 'Pausado · Toque para continuar'
+        : status === 'ready'
+        ? 'Pronto para tocar'
+        : savedResumeTime >= 2
+        ? `Continuar de ${formatAudioTime(savedResumeTime)}`
+        : subtitle || 'Mensagem de hoje · 3 min';
+
+    const heroTitle =
+      status === 'loading'
+        ? 'Preparando...'
+        : status === 'playing'
+        ? 'Pausar'
+        : status === 'paused'
+        ? 'Continuar'
+        : status === 'ready'
+        ? 'Tocar agora'
+        : 'Ouvir';
+
+    const handleHeroPrimaryClick = () => {
+      if (status === 'playing') {
+        handlePause();
+      } else if (status === 'paused' || status === 'ready') {
+        void handleResume();
+      } else {
+        void startPlayback();
+      }
+    };
+
+    const showExpandedControls =
+      status !== 'idle' || Boolean(readyNotice) || Boolean(errorState);
+
+    return (
+      <div className="space-y-2.5">
+        <button
+          type="button"
+          onClick={handleHeroPrimaryClick}
+          disabled={status === 'loading'}
+          aria-label={`${heroTitle} — ${heroSubtitle}`}
+          className="w-full min-h-[76px] sm:min-h-[82px] rounded-full bg-gradient-to-r from-[#346847] via-[#214B31] to-[#163621] hover:from-[#2E5E3F] hover:to-[#122C1B] text-white px-3.5 sm:px-4 py-2.5 shadow-[0_12px_28px_rgba(24,58,36,0.28)] border border-[#C59B52]/30 flex items-center justify-between gap-4 transition-all active:scale-[0.99] disabled:opacity-90 text-left"
+        >
+          <span className="flex items-center gap-4 min-w-0">
+            <span className="w-14 h-14 sm:w-[60px] sm:h-[60px] rounded-full bg-white text-[#22402C] flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(0,0,0,0.18)]">
+              {status === 'loading' ? (
+                <Loader2 className="w-7 h-7 animate-spin" />
+              ) : status === 'playing' ? (
+                <Pause className="w-7 h-7 fill-[#22402C]" />
+              ) : (
+                <Play className="w-7 h-7 fill-[#22402C] ml-0.5" />
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[22px] sm:text-[26px] font-bold leading-tight tracking-tight truncate">
+                {heroTitle}
+              </span>
+              <span className="block text-[13.5px] sm:text-[15px] text-white/85 truncate mt-0.5">
+                {heroSubtitle}
+              </span>
+            </span>
+          </span>
+
+          <span className="pr-3 sm:pr-4 shrink-0 text-white/85" aria-hidden="true">
+            <AudioLines className="w-8 h-8 sm:w-9 sm:h-9" strokeWidth={2} />
+          </span>
+        </button>
+
+        {showExpandedControls && (
+          <div className="rounded-3xl bg-[#1A3524] border border-[#C59B52]/30 text-white p-4 space-y-3 shadow-[0_8px_22px_rgba(24,58,36,0.18)] animate-fade-in">
+            {status === 'loading' && (
+              <p className="text-xs text-[#EADBC2] leading-relaxed">
+                Preparando áudio... Na primeira vez pode levar até 1 minuto; depois fica salvo neste aparelho e toca rápido.
+              </p>
+            )}
+
+            {readyNotice && (
+              <div className="rounded-xl bg-[#C59B52]/20 border border-[#E8CFA1]/40 px-3.5 py-2.5 text-xs text-[#FAF8F4] flex flex-wrap items-center justify-between gap-2">
+                <span>{readyNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleResume()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#22402C] hover:bg-[#F4EFE4] px-3.5 py-1.5 font-semibold shrink-0 transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5 fill-[#22402C]" />
+                  <span>Tocar agora</span>
+                </button>
+              </div>
+            )}
+
+            {errorState && (
+              <div
+                role="alert"
+                className={`rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  errorState.retryable
+                    ? 'bg-red-500/20 border-red-300/30 text-amber-100'
+                    : 'bg-[#C59B52]/20 border-[#E8CFA1]/35 text-[#FAF8F4]'
+                }`}
+              >
+                <span className="leading-relaxed">{errorState.message}</span>
+                {errorState.retryable && (
+                  <button
+                    type="button"
+                    onClick={() => void startPlayback({ forceRefresh: false })}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1 font-semibold text-white shrink-0 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Tentar novamente</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {duration > 0 && (
+              <div className="space-y-1">
+                <input
+                  type="range"
+                  min={0}
+                  max={duration}
+                  step={0.1}
+                  value={Math.min(currentTime, duration)}
+                  onChange={handleSeek}
+                  disabled={segmentsRef.current.length > 1}
+                  aria-label="Progresso do áudio"
+                  className="w-full h-2 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#D6AF66]"
+                />
+                <div className="flex justify-between text-[11px] text-white/75 tabular-nums">
+                  <span>{formatAudioTime(currentTime)}</span>
+                  <span>{formatAudioTime(duration)}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSkip(-10)}
+                  disabled={duration <= 0}
+                  title="Voltar 10 segundos"
+                  className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white flex items-center justify-center transition-colors text-xs font-semibold"
+                >
+                  -10s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSkip(10)}
+                  disabled={duration <= 0}
+                  title="Avançar 10 segundos"
+                  className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white flex items-center justify-center transition-colors text-xs font-semibold"
+                >
+                  +10s
+                </button>
+                {status !== 'idle' && (
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    title="Parar áudio"
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+                  >
+                    <Square className="w-4 h-4 fill-white" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1 shrink-0">
+                {RATE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleRateChange(opt.value)}
+                    className={`px-2 py-1 rounded-lg text-xs font-semibold transition-colors min-h-[30px] ${
+                      rate === opt.value
+                        ? 'bg-white text-[#22402C]'
+                        : 'text-white/80 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-3xl bg-gradient-to-br from-[#22402C] via-[#1E3927] to-[#172C1E] border border-[#C59B52]/35 text-white p-5 sm:p-6 shadow-[0_10px_28px_rgba(34,64,44,0.18)] space-y-4">
